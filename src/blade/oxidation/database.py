@@ -743,7 +743,17 @@ class OxideDatabase:
             mp_oxides = mp_summary[mp_summary["formula"].apply(is_oxide_formula)].copy()
         else:
             mp_summary = pd.DataFrame(columns=["formula", "formula_norm"])
-            mp_oxides = pd.DataFrame(columns=["formula", "formula_norm", "energy_above_hull", "formation_energy_per_atom", "energy_per_atom", "is_stable", "material_id"])
+            mp_oxides = pd.DataFrame(
+                columns=[
+                    "formula",
+                    "formula_norm",
+                    "energy_above_hull",
+                    "formation_energy_per_atom",
+                    "energy_per_atom",
+                    "is_stable",
+                    "material_id",
+                ]
+            )
         mp_oxides["energy_above_hull"] = pd.to_numeric(mp_oxides.get("energy_above_hull", None), errors="coerce")
         mp_oxides["formation_energy_per_atom"] = pd.to_numeric(mp_oxides.get("formation_energy_per_atom", None), errors="coerce")
 
@@ -1088,7 +1098,9 @@ class OxideDatabase:
         # MP base: stable structures + all pure elements
         if not self.mp_summary_df.empty and "formula" in self.mp_summary_df.columns:
             mp_base = self.mp_summary_df.copy()
-            mp_base["energy_above_hull"] = pd.to_numeric(mp_base.get("energy_above_hull", pd.Series(dtype=float)), errors="coerce")
+            mp_base["energy_above_hull"] = pd.to_numeric(
+                mp_base.get("energy_above_hull", pd.Series(dtype=float)), errors="coerce"
+            )
             mp_base["energy_per_atom"] = pd.to_numeric(mp_base.get("energy_per_atom", pd.Series(dtype=float)), errors="coerce")
             mp_base["formation_energy_per_atom"] = pd.to_numeric(
                 mp_base.get("formation_energy_per_atom", pd.Series(dtype=float)), errors="coerce"
@@ -1285,8 +1297,18 @@ class OxideDatabase:
             if "is_stable" in mp_oxides_df.columns:
                 mp_oxides_df = mp_oxides_df[mp_oxides_df["is_stable"].apply(is_true_stable)].copy()
         else:
-            mp_oxides_df = pd.DataFrame(columns=["formula", "energy_per_atom", "formation_energy_per_atom",
-                                                   "entry_id", "material_id", "is_stable", "source", "volume"])
+            mp_oxides_df = pd.DataFrame(
+                columns=[
+                    "formula",
+                    "energy_per_atom",
+                    "formation_energy_per_atom",
+                    "entry_id",
+                    "material_id",
+                    "is_stable",
+                    "source",
+                    "volume",
+                ]
+            )
 
         def get_blade_allowed_elements(row: pd.Series) -> set[str]:
             allowed: set[str] = set()
@@ -1611,7 +1633,11 @@ class OxideDatabase:
         for el in all_ref_elements:
             mp_er = pure_element_rows.get(el)
             if mp_er is None:
-                mp_all = mp_df[mp_df["formula"].apply(lambda f, _el=el: is_single_element_formula(f, _el))].copy() if not mp_df.empty and "formula" in mp_df.columns else pd.DataFrame()
+                mp_all = (
+                    mp_df[mp_df["formula"].apply(lambda f, _el=el: is_single_element_formula(f, _el))].copy()
+                    if not mp_df.empty and "formula" in mp_df.columns
+                    else pd.DataFrame()
+                )
                 if not mp_all.empty:
                     if "energy_above_hull" in mp_all.columns:
                         mp_all["energy_above_hull"] = pd.to_numeric(mp_all["energy_above_hull"], errors="coerce")
