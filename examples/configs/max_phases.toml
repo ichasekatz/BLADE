@@ -116,8 +116,9 @@ use_tdb_excess              = false # set true to add fitted L0/L1 RK excess fro
 
 # ── Oxidation ─────────────────────────────────────────────────────────────────
 [oxidation]
-phase_element      = ""       # C is fixed but not part of the metal LP balance
-sublattice_mults   = {a = 2, b = 1}   # M-site mult 2, A-site mult 1 → product simplex grid
+phase_element               = "C"
+phase_element_stoichiometry = 0.3333333333333333
+sublattice_mults            = {a = 2, b = 1}
 
 # ── SCRAPS SQS (advanced; only needed when tdb.sqs_method = "scraps") ─────────
 [tdb_scraps]

@@ -233,13 +233,12 @@ def load_phases(cfg: SystemConfig, exclude_oxide_phases: bool = False) -> dict:
 def _make_conservation_rhs(x_M1: float, n_metals: int) -> np.ndarray:
     """Build elemental conservation RHS vector for given x_M1.
 
-    The final entry is the configured flexible-phase element stoichiometry.
+    Remaining metal fraction (1 - x_M1) is split equally among the other
+    n_metals - 1 metals.  The final entry is the phase-element stoichiometry.
     """
-    if n_metals == 2:
-        return np.array([x_M1, 1.0 - x_M1, PHASE_ELEMENT_STOICHIOMETRY])
-    else:
-        x_rest = 1.0 - x_M1
-        return np.array([x_M1, TERNARY_M2_FRAC * x_rest, (1.0 - TERNARY_M2_FRAC) * x_rest, PHASE_ELEMENT_STOICHIOMETRY])
+    x_rest = 1.0 - x_M1
+    per = x_rest / (n_metals - 1) if n_metals > 1 else 0.0
+    return np.array([x_M1, *[per] * (n_metals - 1), PHASE_ELEMENT_STOICHIOMETRY])
 
 
 # ------------------------------------------------------------------
