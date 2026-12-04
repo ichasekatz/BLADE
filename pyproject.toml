@@ -69,10 +69,6 @@ include = ["blade*"]
 line-length = 130
 target-version = "py312"
 force-exclude = true
-exclude = [
-    "src/blade/oxidation/database.py",
-    "src/blade/oxidation/framework/_compute.py",
-]
 
 [tool.ruff.lint]
 select = ["A", "B", "C4", "D", "E", "ERA", "F", "FA", "I", "ICN", "N", "PL", "PTH", "Q", "SIM", "TC", "UP", "W"]
