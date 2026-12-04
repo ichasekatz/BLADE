@@ -51,7 +51,7 @@ import pandas as pd
 
 # ── CONFIG ────────────────────────────────────────────────────────────────────
 
-db_dir  = Path("Files/Stability")
+db_dir = Path("Files/Stability")
 out_dir = Path("pareto_analysis")
 
 # Temperature grid of the stability database ([T_min, T_max] at T_step) and the
@@ -60,8 +60,8 @@ out_dir = Path("pareto_analysis")
 # without penalizing high-T candidates for low-T instability.
 # Set both with run_pareto_analysis(); the values below are the CLI defaults.
 _DB_T_MIN, _DB_T_MAX, _DB_T_STEP = 200.0, 2500.0, 100.0
-analysis_T_min: float = 200.0
-analysis_T_max: float = 2500.0
+analysis_T_min: float = 200.0  # noqa: N816
+analysis_T_max: float = 2500.0  # noqa: N816
 
 # Keep aliases so any external code that referenced t_norm_min/t_norm_max still works.
 t_norm_min = analysis_T_min
@@ -75,8 +75,8 @@ min_valid_frac: float = 1.0
 # Only applies to interior gaps bounded by valid T on both sides; never extrapolates.
 # Interpolated compositions are flagged and reported separately.
 interpolate_incomplete: bool = True
-max_interpolation_gap_K: float = 500.0   # skip interpolation if gap width exceeds this
-discontinuity_threshold: float = 0.05    # flag if dG jumps > 50 meV across interpolated gap
+max_interpolation_gap_K: float = 500.0  # noqa: N816  # skip interpolation if gap width exceeds this
+discontinuity_threshold: float = 0.05  # flag if dG jumps > 50 meV across interpolated gap
 
 # Numerical tolerance for Pareto dominance comparisons.
 # 1e-6 (1 μeV) is below any physically meaningful energy difference and avoids
@@ -96,8 +96,8 @@ top_per_system: int = 3
 # stability (strict_frac = 0 at every temperature), which are not viable
 # synthesis candidates regardless of their hull distance.
 # Excluded compositions are retained in the Excel workbook for transparency.
-rank_filter_max_dG_hull:     float | None = None
-rank_filter_min_strict_frac: float | None = 0.01   # require at least one strictly stable T step
+rank_filter_max_dG_hull: float | None = None  # noqa: N816
+rank_filter_min_strict_frac: float | None = 0.01  # require at least one strictly stable T step
 
 # Use the fast exact front algorithms (sorted O(n log n) where applicable, else chunked).
 use_fast_pareto: bool = True
@@ -135,8 +135,8 @@ shortlist_per_system: int = 3
 #   candidate_hessian_tol = 1 meV — below experimental reproducibility
 #   candidate_fsm_tol     = 0.1 meV — below LP precision
 # Entropy preference is NOT applied within a bin — it IS the primary sort key.
-candidate_hessian_tol: float = 1e-3   # eV — Hessian tiebreaker bin width
-candidate_fsm_tol:     float = 1e-4   # eV — FSM tiebreaker bin width
+candidate_hessian_tol: float = 1e-3  # eV — Hessian tiebreaker bin width
+candidate_fsm_tol: float = 1e-4  # eV — FSM tiebreaker bin width
 
 # ── Supplementary stability metrics ──────────────────────────────────────────
 # Finite-separation decomposition margin (ss_fsm_* columns):
@@ -161,7 +161,7 @@ supp_metrics_rank1_only: bool = True
 # ss_auc is always computed and used in the alternative and 3-objective frontiers.
 _PRIMARY_OBJECTIVES: list[tuple[str, str]] = [
     ("mean_dG_hull", "min"),
-    ("strict_frac",  "max"),
+    ("strict_frac", "max"),
 ]
 
 # ── END CONFIG ────────────────────────────────────────────────────────────────
@@ -169,31 +169,36 @@ _PRIMARY_OBJECTIVES: list[tuple[str, str]] = [
 # Expected temperature grid for the selected analysis range (100 K increments).
 # Determined by analysis_T_min / analysis_T_max. Used to detect T steps missing
 # from the parquet entirely and to normalize all fraction / AUC metrics.
-_EXPECTED_T_GRID: list[float] = [
-    float(t) for t in np.arange(analysis_T_min, analysis_T_max + _DB_T_STEP / 2, _DB_T_STEP)
-]
+_EXPECTED_T_GRID: list[float] = [float(t) for t in np.arange(analysis_T_min, analysis_T_max + _DB_T_STEP / 2, _DB_T_STEP)]
 _N_EXPECTED_T: int = len(_EXPECTED_T_GRID)
 _EXPECTED_T_SET: set[float] = set(_EXPECTED_T_GRID)
 
 # mean_dG_hull_binned is added by _add_pareto_columns; rounds to pareto_eps so
 # compositions within LP noise sort identically on the energy criterion.
 _SECONDARY_SORT = ["pareto_rank", "strict_frac", "mean_dG_hull_binned", "unique_frac"]
-_SECONDARY_ASC  = [True, False, True, False]
+_SECONDARY_ASC = [True, False, True, False]
 
 # Human-readable label for the analysis temperature range — used in titles and summaries.
 _T_RANGE_LABEL: str = f"{int(analysis_T_min)}–{int(analysis_T_max)} K"
 
 _REQUIRED_RAW_COLS: set[str] = {
-    "system", "metals", "composition", "comp_label", "T",
-    "ss_fraction", "dG_above_hull",
+    "system",
+    "metals",
+    "composition",
+    "comp_label",
+    "T",
+    "ss_fraction",
+    "dG_above_hull",
     "is_parent_structure_retained",
     "is_single_phase_strict",
     "is_unique_homogeneous",
-    "G_ss_formation", "G_formation",
+    "G_ss_formation",
+    "G_formation",
 }
 
 
 # ── Data loading ──────────────────────────────────────────────────────────────
+
 
 def _validate_schema(raw: pd.DataFrame) -> None:
     """Raise if the raw parquet is missing new-schema columns.
@@ -222,22 +227,20 @@ def _load_data() -> tuple[pd.DataFrame, pd.DataFrame]:
         FileNotFoundError: If either parquet is absent.
         ValueError: If raw is missing required new-schema columns.
     """
-    raw_path     = db_dir / "stability_raw.parquet"
+    raw_path = db_dir / "stability_raw.parquet"
     summary_path = db_dir / "stability_summary.parquet"
     for p in (raw_path, summary_path):
         if not p.exists():
             raise FileNotFoundError(f"Not found: {p}\nRun build_stability_db.py first.")
-    raw     = pd.read_parquet(raw_path)
+    raw = pd.read_parquet(raw_path)
     summary = pd.read_parquet(summary_path)
     _validate_schema(raw)
-    print(
-        f"Loaded {len(raw):,} raw rows  |  {len(summary):,} summary rows  |  "
-        f"{raw['system'].nunique()} systems"
-    )
+    print(f"Loaded {len(raw):,} raw rows  |  {len(summary):,} summary rows  |  {raw['system'].nunique()} systems")
     return raw, summary
 
 
 # ── Interpolation ─────────────────────────────────────────────────────────────
+
 
 def _interpolate_group(
     grp_s: pd.DataFrame,
@@ -262,7 +265,6 @@ def _interpolate_group(
         discontinuity warnings.
     """
     # Use the full expected grid so rows absent from the parquet are also interpolated.
-    all_T   = np.array(_EXPECTED_T_GRID, dtype=float)
     valid_T = valid["T"].to_numpy(dtype=float)
     missing = np.array(sorted(_EXPECTED_T_SET - set(valid_T.tolist())))
 
@@ -314,11 +316,14 @@ def _interpolate_group(
         row_hi = valid[valid["T"] == t_hi].iloc[0]
 
         dg_lo, dg_hi = float(row_lo["dG_above_hull"]), float(row_hi["dG_above_hull"])
-        dg_interp    = dg_lo + alpha * (dg_hi - dg_lo)
-        ss_interp    = float(np.clip(
-            float(row_lo["ss_fraction"]) + alpha * (float(row_hi["ss_fraction"]) - float(row_lo["ss_fraction"])),
-            0.0, 1.0,
-        ))
+        dg_interp = dg_lo + alpha * (dg_hi - dg_lo)
+        ss_interp = float(
+            np.clip(
+                float(row_lo["ss_fraction"]) + alpha * (float(row_hi["ss_fraction"]) - float(row_lo["ss_fraction"])),
+                0.0,
+                1.0,
+            )
+        )
 
         actual_jump = abs(dg_hi - dg_lo)
         if actual_jump > discontinuity_threshold:
@@ -328,36 +333,31 @@ def _interpolate_group(
             )
 
         gsf = float("nan")
-        if ("G_ss_formation" in row_lo.index
-                and pd.notna(row_lo["G_ss_formation"])
-                and pd.notna(row_hi["G_ss_formation"])):
-            gsf = float(row_lo["G_ss_formation"]) + alpha * (
-                float(row_hi["G_ss_formation"]) - float(row_lo["G_ss_formation"])
-            )
+        if "G_ss_formation" in row_lo.index and pd.notna(row_lo["G_ss_formation"]) and pd.notna(row_hi["G_ss_formation"]):
+            gsf = float(row_lo["G_ss_formation"]) + alpha * (float(row_hi["G_ss_formation"]) - float(row_lo["G_ss_formation"]))
 
         new_row = {
             **template,
-            "T":                           t,
-            "dG_above_hull":               dg_interp,
-            "ss_fraction":                 ss_interp,
-            "G_ss_formation":              gsf,
-            "is_single_phase_strict":      float("nan"),
-            "is_unique_homogeneous":       float("nan"),
+            "T": t,
+            "dG_above_hull": dg_interp,
+            "ss_fraction": ss_interp,
+            "G_ss_formation": gsf,
+            "is_single_phase_strict": float("nan"),
+            "is_unique_homogeneous": float("nan"),
             "is_parent_structure_retained": float("nan"),
-            "_interpolated":               True,
+            "_interpolated": True,
         }
         interp_rows.append(new_row)
 
     if not interp_rows:
         return valid, 0, []
 
-    augmented = pd.concat(
-        [valid, pd.DataFrame(interp_rows)], ignore_index=True
-    ).sort_values("T").reset_index(drop=True)
+    augmented = pd.concat([valid, pd.DataFrame(interp_rows)], ignore_index=True).sort_values("T").reset_index(drop=True)
     return augmented, len(interp_rows), warns
 
 
 # ── Metric computation ────────────────────────────────────────────────────────
+
 
 def _compute_pareto_metrics(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Compute per-composition metrics from the raw stability table.
@@ -383,12 +383,12 @@ def _compute_pareto_metrics(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFra
     Returns:
         Tuple of (metrics, incomplete) DataFrames.
     """
-    t_range       = t_norm_max - t_norm_min
-    records:        list[dict]        = []
-    incomplete:     list[dict]        = []
-    interp_rows_all: list[pd.DataFrame] = []   # interpolated rows for plotting
+    t_range = t_norm_max - t_norm_min
+    records: list[dict] = []
+    incomplete: list[dict] = []
+    interp_rows_all: list[pd.DataFrame] = []  # interpolated rows for plotting
 
-    groups  = list(raw.groupby(["system", "composition"], sort=False))
+    groups = list(raw.groupby(["system", "composition"], sort=False))
     n_total = len(groups)
     print(f"Computing metrics for {n_total:,} (system, composition) pairs …")
 
@@ -396,32 +396,32 @@ def _compute_pareto_metrics(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFra
         if k % 10_000 == 0 and k > 0:
             print(f"  {k:>8,} / {n_total:,} …", flush=True)
 
-        grp_s   = grp.sort_values("T")
-        valid   = grp_s.dropna(subset=["dG_above_hull", "ss_fraction"])
+        grp_s = grp.sort_values("T")
+        valid = grp_s.dropna(subset=["dG_above_hull", "ss_fraction"])
         n_steps = len(grp_s)
         n_valid = len(valid)
-        row0    = grp_s.iloc[0]
-        metals  = str(row0["metals"])
-        n_m     = row0.get("n_metals", len(metals.split(",")))
+        row0 = grp_s.iloc[0]
+        metals = str(row0["metals"])
+        n_m = row0.get("n_metals", len(metals.split(",")))
 
         # Validate against expected grid — detect rows absent from parquet entirely.
         observed_T_set = set(grp_s["T"].tolist())
-        grid_missing_T = sorted(_EXPECTED_T_SET - observed_T_set)      # absent rows
-        data_missing_T = sorted(                                        # NaN rows
+        grid_missing_T = sorted(_EXPECTED_T_SET - observed_T_set)  # absent rows
+        data_missing_T = sorted(  # NaN rows
             observed_T_set - set(valid["T"].tolist())
         )
-        all_missing_T  = sorted(_EXPECTED_T_SET - set(valid["T"].tolist()))
+        all_missing_T = sorted(_EXPECTED_T_SET - set(valid["T"].tolist()))
         n_grid_missing = len(grid_missing_T)
 
         base = {
-            "system":          system,
-            "metals":          metals,
-            "n_metals":        int(n_m),
-            "composition":     comp,
-            "comp_label":      row0.get("comp_label", comp),
-            "n_valid_T":       n_valid,
-            "n_total_T":       n_steps,
-            "n_grid_missing":  n_grid_missing,
+            "system": system,
+            "metals": metals,
+            "n_metals": int(n_m),
+            "composition": comp,
+            "comp_label": row0.get("comp_label", comp),
+            "n_valid_T": n_valid,
+            "n_total_T": n_steps,
+            "n_grid_missing": n_grid_missing,
         }
         x_cols = [c for c in grp_s.columns if c.startswith("x_")]
         for xc in x_cols:
@@ -429,9 +429,9 @@ def _compute_pareto_metrics(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFra
 
         if n_valid / _N_EXPECTED_T < min_valid_frac:
             missing_T = all_missing_T
-            base["missing_T_steps"]       = missing_T
-            base["grid_missing_T_steps"]  = grid_missing_T
-            base["data_missing_T_steps"]  = data_missing_T
+            base["missing_T_steps"] = missing_T
+            base["grid_missing_T_steps"] = grid_missing_T
+            base["data_missing_T_steps"] = data_missing_T
 
             if interpolate_incomplete and n_valid > 0:
                 aug, n_interp, interp_warns = _interpolate_group(grp_s, valid)
@@ -439,48 +439,42 @@ def _compute_pareto_metrics(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFra
                     for w in interp_warns:
                         print(f"  [interp-warn] {system}  {comp}  {w}")
                     base["n_interpolated_T"] = n_interp
-                    base["interpolated"]     = True
-                    base["interp_warnings"]  = "; ".join(interp_warns) if interp_warns else ""
+                    base["interpolated"] = True
+                    base["interp_warnings"] = "; ".join(interp_warns) if interp_warns else ""
                     # Collect interpolated rows for plot use.
                     if "_interpolated" in aug.columns:
-                        new_rows = aug[aug["_interpolated"].fillna(False) == True].copy()
+                        new_rows = aug[aug["_interpolated"].fillna(False)].copy()
                         if not new_rows.empty:
                             interp_rows_all.append(new_rows)
-                    valid   = aug
+                    valid = aug
                     n_valid = len(aug)
                     # fall through to metric computation below
                 else:
                     incomplete.append(base)
                     desc = (
                         f"grid-absent={grid_missing_T}, data-invalid={data_missing_T}"
-                        if grid_missing_T else f"missing T={missing_T}"
+                        if grid_missing_T
+                        else f"missing T={missing_T}"
                     )
-                    print(
-                        f"  [incomplete] {system}  {comp}  {desc}  "
-                        f"({n_valid}/{_N_EXPECTED_T} valid)"
-                    )
+                    print(f"  [incomplete] {system}  {comp}  {desc}  ({n_valid}/{_N_EXPECTED_T} valid)")
                     continue
             else:
                 incomplete.append(base)
                 desc = (
-                    f"grid-absent={grid_missing_T}, data-invalid={data_missing_T}"
-                    if grid_missing_T else f"missing T={missing_T}"
+                    f"grid-absent={grid_missing_T}, data-invalid={data_missing_T}" if grid_missing_T else f"missing T={missing_T}"
                 )
-                print(
-                    f"  [incomplete] {system}  {comp}  {desc}  "
-                    f"({n_valid}/{_N_EXPECTED_T} valid)"
-                )
+                print(f"  [incomplete] {system}  {comp}  {desc}  ({n_valid}/{_N_EXPECTED_T} valid)")
                 continue
 
         # Observed-only subset for boolean metrics (excludes interpolated rows).
         if "_interpolated" in valid.columns:
-            obs = valid[valid["_interpolated"].fillna(False) != True]
+            obs = valid[~valid["_interpolated"].fillna(False)]
         else:
             obs = valid
-        n_obs     = len(obs)
-        obs_valid = n_obs if n_obs > 0 else 1   # guard against zero division
+        n_obs = len(obs)
+        obs_valid = n_obs if n_obs > 0 else 1  # guard against zero division
 
-        t_vals  = valid["T"].to_numpy(dtype=float)
+        t_vals = valid["T"].to_numpy(dtype=float)
         ss_vals = valid["ss_fraction"].fillna(0.0).to_numpy(dtype=float)
         ss_auc_K = float(np.trapezoid(ss_vals, t_vals)) if len(t_vals) >= 2 else 0.0
 
@@ -488,12 +482,12 @@ def _compute_pareto_metrics(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFra
         # Uses observed rows only (NaN at interpolated steps → fillna(False) = conservative).
         # Gaps in the T grid (missing steps) break the continuous interval.
         strict_flags = obs["is_single_phase_strict"].fillna(False).to_numpy(dtype=bool)
-        obs_T_vals   = obs["T"].to_numpy(dtype=float)
+        obs_T_vals = obs["T"].to_numpy(dtype=float)
         strict_T_span = 0.0
         if strict_flags.any():
             run_start_T: float | None = None
-            prev_obs_T:  float | None = None
-            for flag, t in zip(strict_flags, obs_T_vals):
+            prev_obs_T: float | None = None
+            for flag, t in zip(strict_flags, obs_T_vals, strict=False):
                 # Gap > 100 K in observed T values means missing T steps break the interval.
                 if prev_obs_T is not None and t - prev_obs_T > _DB_T_STEP + 1e-3:
                     run_start_T = None
@@ -509,37 +503,36 @@ def _compute_pareto_metrics(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFra
         obs_strict = int(obs["is_single_phase_strict"].fillna(False).sum())
         obs_unique = int(obs["is_unique_homogeneous"].fillna(False).sum())
 
-        records.append({
-            **base,
-            "n_interpolated_T":    base.get("n_interpolated_T", 0),
-            "interpolated":        base.get("interpolated", False),
-            "interp_warnings":     base.get("interp_warnings", ""),
-            "mean_dG_hull":        float(valid["dG_above_hull"].mean()),
-            "max_dG_hull":         float(valid["dG_above_hull"].max()),
-            "ss_auc":              ss_auc_K / t_range,
-            "ss_auc_K":            ss_auc_K,
-            "strict_frac":         float(obs_strict) / obs_valid,
-            "strict_frac_lb":      float(obs_strict) / _N_EXPECTED_T,
-            "unique_frac":         float(obs_unique) / obs_valid,
-            "unique_frac_lb":      float(obs_unique) / _N_EXPECTED_T,
-            "strict_T_span":       strict_T_span,
-            "mean_G_ss_formation": (
-                float(valid["G_ss_formation"].mean())
-                if "G_ss_formation" in valid.columns else float("nan")
-            ),
-            "T_min_retained": (
-                float(obs.loc[obs["is_parent_structure_retained"].fillna(False), "T"].min())
-                if obs["is_parent_structure_retained"].fillna(False).any() else float("nan")
-            ),
-        })
+        records.append(
+            {
+                **base,
+                "n_interpolated_T": base.get("n_interpolated_T", 0),
+                "interpolated": base.get("interpolated", False),
+                "interp_warnings": base.get("interp_warnings", ""),
+                "mean_dG_hull": float(valid["dG_above_hull"].mean()),
+                "max_dG_hull": float(valid["dG_above_hull"].max()),
+                "ss_auc": ss_auc_K / t_range,
+                "ss_auc_K": ss_auc_K,
+                "strict_frac": float(obs_strict) / obs_valid,
+                "strict_frac_lb": float(obs_strict) / _N_EXPECTED_T,
+                "unique_frac": float(obs_unique) / obs_valid,
+                "unique_frac_lb": float(obs_unique) / _N_EXPECTED_T,
+                "strict_T_span": strict_T_span,
+                "mean_G_ss_formation": (
+                    float(valid["G_ss_formation"].mean()) if "G_ss_formation" in valid.columns else float("nan")
+                ),
+                "T_min_retained": (
+                    float(obs.loc[obs["is_parent_structure_retained"].fillna(False), "T"].min())
+                    if obs["is_parent_structure_retained"].fillna(False).any()
+                    else float("nan")
+                ),
+            }
+        )
 
-    metrics    = pd.DataFrame(records)
+    metrics = pd.DataFrame(records)
     incompl_df = pd.DataFrame(incomplete)
-    interp_df  = (
-        pd.concat(interp_rows_all, ignore_index=True) if interp_rows_all
-        else pd.DataFrame()
-    )
-    n_interp   = int(metrics["interpolated"].fillna(False).sum()) if not metrics.empty else 0
+    interp_df = pd.concat(interp_rows_all, ignore_index=True) if interp_rows_all else pd.DataFrame()
+    n_interp = int(metrics["interpolated"].fillna(False).sum()) if not metrics.empty else 0
     print(
         f"  → {len(metrics):,} with sufficient T coverage  "
         f"({n_interp} recovered via interpolation)  |  "
@@ -619,16 +612,18 @@ def _compute_pareto_metrics_fast(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
     first = sub.iloc[::n_t]
     metals = first["metals"].astype(str)
     n_m = first["n_metals"] if "n_metals" in first.columns else metals.str.count(",") + 1
-    fast = pd.DataFrame({
-        "system":          first["system"].to_numpy(),
-        "metals":          metals.to_numpy(),
-        "n_metals":        n_m.astype(int).to_numpy(),
-        "composition":     first["composition"].to_numpy(),
-        "comp_label":      (first["comp_label"] if "comp_label" in first.columns else first["composition"]).to_numpy(),
-        "n_valid_T":       n_t,
-        "n_total_T":       n_t,
-        "n_grid_missing":  0,
-    })
+    fast = pd.DataFrame(
+        {
+            "system": first["system"].to_numpy(),
+            "metals": metals.to_numpy(),
+            "n_metals": n_m.astype(int).to_numpy(),
+            "composition": first["composition"].to_numpy(),
+            "comp_label": (first["comp_label"] if "comp_label" in first.columns else first["composition"]).to_numpy(),
+            "n_valid_T": n_t,
+            "n_total_T": n_t,
+            "n_grid_missing": 0,
+        }
+    )
     for xc in [c for c in raw.columns if c.startswith("x_")]:
         fast[xc] = first[xc].astype(float).to_numpy()
     fast = fast.assign(
@@ -644,8 +639,7 @@ def _compute_pareto_metrics_fast(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
         unique_frac=unique.sum(axis=1) / n_t,
         unique_frac_lb=unique.sum(axis=1) / n_t,
         strict_T_span=strict_span,
-        mean_G_ss_formation=(_nanmean_rows(mat("G_ss_formation").astype(float))
-                             if "G_ss_formation" in sub.columns else np.nan),
+        mean_G_ss_formation=(_nanmean_rows(mat("G_ss_formation").astype(float)) if "G_ss_formation" in sub.columns else np.nan),
         T_min_retained=t_min_ret,
     )
     fast["_order"] = grp_codes
@@ -671,6 +665,7 @@ def _compute_pareto_metrics_fast(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
 
 # ── Validation ────────────────────────────────────────────────────────────────
 
+
 def _validate_metrics(raw: pd.DataFrame, metrics: pd.DataFrame) -> list[str]:
     """Run consistency checks and return a list of warning strings.
 
@@ -694,22 +689,18 @@ def _validate_metrics(raw: pd.DataFrame, metrics: pd.DataFrame) -> list[str]:
     # Duplicate T entries.
     n_dup = int(raw.duplicated(subset=["system", "composition", "T"]).sum())
     if n_dup > 0:
-        issues.append(
-            f"{n_dup} duplicate (system, composition, T) rows in raw data. "
-            "This may skew AUC and fraction metrics."
-        )
+        issues.append(f"{n_dup} duplicate (system, composition, T) rows in raw data. This may skew AUC and fraction metrics.")
 
     neg_dG = raw["dG_above_hull"].dropna()
-    n_neg  = int((neg_dG < -pareto_eps).sum())
+    n_neg = int((neg_dG < -pareto_eps).sum())
     if n_neg > 0:
         worst = float(neg_dG.min())
         issues.append(
-            f"{n_neg} rows have dG_above_hull < 0 (worst {worst:.2e} eV). "
-            "May indicate LP infeasibility at those T steps."
+            f"{n_neg} rows have dG_above_hull < 0 (worst {worst:.2e} eV). May indicate LP infeasibility at those T steps."
         )
 
     bad_ss = raw["ss_fraction"].dropna()
-    n_bad  = int(((bad_ss < -pareto_eps) | (bad_ss > 1 + pareto_eps)).sum())
+    n_bad = int(((bad_ss < -pareto_eps) | (bad_ss > 1 + pareto_eps)).sum())
     if n_bad > 0:
         issues.append(f"{n_bad} rows have ss_fraction outside [0, 1].")
 
@@ -736,7 +727,7 @@ def _validate_metrics(raw: pd.DataFrame, metrics: pd.DataFrame) -> list[str]:
             issues.append("strict_frac > 1 detected; check is_single_phase_strict column.")
 
     # Validate that the raw data covers the expected temperature grid.
-    actual_T_in_db = set(float(t) for t in raw["T"].unique())
+    actual_T_in_db = {float(t) for t in raw["T"].unique()}
     grid_absent = sorted(_EXPECTED_T_SET - actual_T_in_db)
     if grid_absent:
         issues.append(
@@ -755,6 +746,7 @@ def _validate_metrics(raw: pd.DataFrame, metrics: pd.DataFrame) -> list[str]:
 
 # ── Pareto ranking ────────────────────────────────────────────────────────────
 
+
 def _pareto_front_mask_fast(data: np.ndarray) -> np.ndarray:
     """Chunked vectorized Pareto front mask.
 
@@ -769,24 +761,24 @@ def _pareto_front_mask_fast(data: np.ndarray) -> np.ndarray:
     """
     n, k = data.shape
     chunk_size = 2000
-    dominated  = np.zeros(n, dtype=bool)
+    dominated = np.zeros(n, dtype=bool)
 
     for i_start in range(0, n, chunk_size):
         i_end = min(i_start + chunk_size, n)
-        chunk = data[i_start:i_end]          # (c, k)
-        c     = i_end - i_start
+        chunk = data[i_start:i_end]  # (c, k)
+        c = i_end - i_start
 
         all_ge = np.ones((c, n), dtype=bool)
         any_gt = np.zeros((c, n), dtype=bool)
         for d in range(k):
             # diff_d[i, j] = data[j, d] - chunk[i, d]
-            diff_d = data[None, :, d] - chunk[:, None, d]   # (c, n)
+            diff_d = data[None, :, d] - chunk[:, None, d]  # (c, n)
             all_ge &= diff_d >= -pareto_eps
-            any_gt |= diff_d >  pareto_eps
+            any_gt |= diff_d > pareto_eps
 
         dom = all_ge & any_gt
         for ci in range(c):
-            dom[ci, i_start + ci] = False   # never self-dominated
+            dom[ci, i_start + ci] = False  # never self-dominated
 
         dominated[i_start:i_end] = np.any(dom, axis=1)
 
@@ -802,17 +794,17 @@ def _pareto_front_mask_slow(data: np.ndarray) -> np.ndarray:
     Returns:
         Boolean array of length n; True = not dominated.
     """
-    n         = len(data)
+    n = len(data)
     is_pareto = np.ones(n, dtype=bool)
 
     for i in range(n):
         if not is_pareto[i]:
             continue
         cur_idx = np.where(is_pareto)[0]
-        cur     = data[cur_idx]
-        diffs   = cur - data[i]
-        dom     = np.all(diffs >= -pareto_eps, axis=1) & np.any(diffs > pareto_eps, axis=1)
-        self_p  = int(np.searchsorted(cur_idx, i))
+        cur = data[cur_idx]
+        diffs = cur - data[i]
+        dom = np.all(diffs >= -pareto_eps, axis=1) & np.any(diffs > pareto_eps, axis=1)
+        self_p = int(np.searchsorted(cur_idx, i))
         dom[self_p] = False
         if dom.any():
             is_pareto[i] = False
@@ -960,17 +952,14 @@ def _assign_pareto_ranks(
         Array of shape (n,) with Pareto rank (1 = Pareto front); NaN beyond
         ``max_pareto_rank`` when a cap is set.
     """
-    data = np.column_stack([
-        df[col].to_numpy(dtype=float) * (1.0 if d == "max" else -1.0)
-        for col, d in objectives
-    ])
-    n         = len(data)
-    ranks     = np.full(n, np.nan) if max_pareto_rank else np.zeros(n, dtype=int)
+    data = np.column_stack([df[col].to_numpy(dtype=float) * (1.0 if d == "max" else -1.0) for col, d in objectives])
+    n = len(data)
+    ranks = np.full(n, np.nan) if max_pareto_rank else np.zeros(n, dtype=int)
     remaining = np.ones(n, dtype=bool)
-    rank      = 1
+    rank = 1
     ranked_so_far = 0
     while remaining.any() and (max_pareto_rank is None or rank <= max_pareto_rank):
-        sub   = np.where(remaining)[0]
+        sub = np.where(remaining)[0]
         front = _pareto_front_mask(data[sub])
         n_front = int(front.sum())
         ranks[sub[front]] = rank
@@ -978,8 +967,7 @@ def _assign_pareto_ranks(
         ranked_so_far += n_front
         if verbose_ranking:
             print(
-                f"    rank {rank}: {n_front} compositions  "
-                f"({ranked_so_far}/{n} ranked, {remaining.sum()} remaining)",
+                f"    rank {rank}: {n_front} compositions  ({ranked_so_far}/{n} ranked, {remaining.sum()} remaining)",
                 flush=True,
             )
         rank += 1
@@ -1010,9 +998,7 @@ def _add_pareto_columns(metrics: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     # Round mean_dG_hull to pareto_eps for secondary sorting so that compositions
     # with energy differences smaller than the Pareto tolerance sort identically.
     # This avoids imposing a thermodynamic ranking based on LP numerical noise.
-    metrics["mean_dG_hull_binned"] = (
-        (metrics["mean_dG_hull"] / pareto_eps).round() * pareto_eps
-    )
+    metrics["mean_dG_hull_binned"] = (metrics["mean_dG_hull"] / pareto_eps).round() * pareto_eps
 
     # All three objective columns must be non-NaN to be eligible.
     all_obj_cols = ["mean_dG_hull", "strict_frac", "ss_auc"]
@@ -1020,24 +1006,21 @@ def _add_pareto_columns(metrics: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
     n_invalid = int((~valid_m).sum())
     if n_invalid > 0:
-        warnings.warn(
+        warnings.warn(  # noqa: B028
             f"{n_invalid} compositions excluded from all Pareto rankings (NaN in objectives)."
         )
 
     # Optional physical screening thresholds — not Pareto criteria.
     rank_m = valid_m.copy()
     if rank_filter_max_dG_hull is not None:
-        prev   = int(rank_m.sum())
+        prev = int(rank_m.sum())
         rank_m &= metrics["mean_dG_hull"] <= rank_filter_max_dG_hull
-        n_drop  = prev - int(rank_m.sum())
+        n_drop = prev - int(rank_m.sum())
         if n_drop > 0:
-            print(
-                f"Optional screen: removed {n_drop:,} compositions with "
-                f"mean_dG_hull > {rank_filter_max_dG_hull} eV/f.u."
-            )
+            print(f"Optional screen: removed {n_drop:,} compositions with mean_dG_hull > {rank_filter_max_dG_hull} eV/f.u.")
     n_excluded_strict_frac = 0
     if rank_filter_min_strict_frac is not None:
-        prev   = int(rank_m.sum())
+        prev = int(rank_m.sum())
         rank_m &= metrics["strict_frac"] >= rank_filter_min_strict_frac
         n_excluded_strict_frac = prev - int(rank_m.sum())
         if n_excluded_strict_frac > 0:
@@ -1048,18 +1031,18 @@ def _add_pareto_columns(metrics: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
             )
 
     valid = metrics[rank_m].copy().reset_index(drop=True)
-    n_v   = len(valid)
+    n_v = len(valid)
 
-    _primary   = [("mean_dG_hull", "min"), ("strict_frac", "max")]
-    _alt       = [("mean_dG_hull", "min"), ("ss_auc",      "max")]
+    _primary = [("mean_dG_hull", "min"), ("strict_frac", "max")]
+    _alt = [("mean_dG_hull", "min"), ("ss_auc", "max")]
     _three_obj = [("mean_dG_hull", "min"), ("strict_frac", "max"), ("ss_auc", "max")]
 
     print(f"Ranking {n_v:,} compositions across 3 Pareto frontiers …")
-    r_primary  = _assign_pareto_ranks(valid, _primary)
+    r_primary = _assign_pareto_ranks(valid, _primary)
     print("  Primary (dG+strict) done.")
-    r_alt      = _assign_pareto_ranks(valid, _alt)
+    r_alt = _assign_pareto_ranks(valid, _alt)
     print("  Alternative (dG+ss_auc) done.")
-    r_3obj     = _assign_pareto_ranks(valid, _three_obj)
+    r_3obj = _assign_pareto_ranks(valid, _three_obj)
     print("  3-objective done.")
 
     print("  Per-system primary ranks …")
@@ -1069,9 +1052,9 @@ def _add_pareto_columns(metrics: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         sys_r[idx] = _assign_pareto_ranks(sg, _primary)
 
     valid_idx = metrics[rank_m].index
-    metrics.loc[valid_idx, "pareto_rank"]        = r_primary
-    metrics.loc[valid_idx, "pareto_rank_alt"]    = r_alt
-    metrics.loc[valid_idx, "pareto_rank_3obj"]   = r_3obj
+    metrics.loc[valid_idx, "pareto_rank"] = r_primary
+    metrics.loc[valid_idx, "pareto_rank_alt"] = r_alt
+    metrics.loc[valid_idx, "pareto_rank_3obj"] = r_3obj
     metrics.loc[valid_idx, "system_pareto_rank"] = sys_r
 
     for col in ("pareto_rank", "pareto_rank_alt", "pareto_rank_3obj", "system_pareto_rank"):
@@ -1087,19 +1070,19 @@ def _add_pareto_columns(metrics: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
     # Frontier overlap summary.
     front_p = set(np.where(r_primary == 1)[0])
-    front_a = set(np.where(r_alt     == 1)[0])
-    front_3 = set(np.where(r_3obj    == 1)[0])
+    front_a = set(np.where(r_alt == 1)[0])
+    front_3 = set(np.where(r_3obj == 1)[0])
 
     comparison = {
-        "n_primary":               len(front_p),
-        "n_alt":                   len(front_a),
-        "n_3obj":                  len(front_3),
-        "n_primary_and_alt":       len(front_p & front_a),
-        "n_only_primary":          len(front_p - front_a),
-        "n_only_alt":              len(front_a - front_p),
-        "n_3obj_new":              len(front_3 - (front_p | front_a)),
-        "n_eligible":              n_v,
-        "n_excluded_strict_frac":  n_excluded_strict_frac,
+        "n_primary": len(front_p),
+        "n_alt": len(front_a),
+        "n_3obj": len(front_3),
+        "n_primary_and_alt": len(front_p & front_a),
+        "n_only_primary": len(front_p - front_a),
+        "n_only_alt": len(front_a - front_p),
+        "n_3obj_new": len(front_3 - (front_p | front_a)),
+        "n_eligible": n_v,
+        "n_excluded_strict_frac": n_excluded_strict_frac,
         "description": (
             f"Primary front (dG+strict): {len(front_p)}  |  "
             f"Alt front (dG+ss_auc): {len(front_a)}  |  "
@@ -1114,6 +1097,7 @@ def _add_pareto_columns(metrics: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
 
 # ── Epsilon sensitivity ───────────────────────────────────────────────────────
+
 
 def _rank1_eps_sensitivity(metrics: pd.DataFrame) -> dict:
     """Validate rank-1 composition set across multiple pareto_eps tolerances.
@@ -1136,39 +1120,41 @@ def _rank1_eps_sensitivity(metrics: pd.DataFrame) -> dict:
     if eligible.empty:
         return {"description": "No ranked compositions."}
 
-    data_max = np.column_stack([
-        -eligible["mean_dG_hull"].to_numpy(dtype=float),
-        eligible["strict_frac"].to_numpy(dtype=float),
-    ])
+    data_max = np.column_stack(
+        [
+            -eligible["mean_dG_hull"].to_numpy(dtype=float),
+            eligible["strict_frac"].to_numpy(dtype=float),
+        ]
+    )
     n = len(data_max)
 
     # Map eps → (count, frozenset of integer positions in eligible that are rank-1).
-    eps_to_n:    dict[float, int]            = {}
-    eps_to_set:  dict[float, frozenset[int]] = {}
+    eps_to_n: dict[float, int] = {}
+    eps_to_set: dict[float, frozenset[int]] = {}
 
     for eps in [0.0, 1e-9, 1e-6, 1e-3]:
-        CHUNK     = 2000
+        CHUNK = 2000
         dominated = np.zeros(n, dtype=bool)
         for i_start in range(0, n, CHUNK):
             i_end = min(i_start + CHUNK, n)
             chunk = data_max[i_start:i_end]
-            c     = i_end - i_start
+            c = i_end - i_start
             all_ge = np.ones((c, n), dtype=bool)
             any_gt = np.zeros((c, n), dtype=bool)
             for d in range(2):
                 diff_d = data_max[None, :, d] - chunk[:, None, d]
                 all_ge &= diff_d >= -eps
-                any_gt |= diff_d >  eps
+                any_gt |= diff_d > eps
             dom = all_ge & any_gt
             for ci in range(c):
                 dom[ci, i_start + ci] = False
             dominated[i_start:i_end] = np.any(dom, axis=1)
         front = frozenset(np.where(~dominated)[0].tolist())
-        eps_to_n[eps]   = len(front)
+        eps_to_n[eps] = len(front)
         eps_to_set[eps] = front
 
     # Membership comparison: how similar are the fronts?
-    ref_set = eps_to_set[pareto_eps]   # current eps=1e-6 as reference
+    ref_set = eps_to_set[pareto_eps]  # current eps=1e-6 as reference
 
     def _jaccard(a: frozenset, b: frozenset) -> float:
         u = len(a | b)
@@ -1178,17 +1164,17 @@ def _rank1_eps_sensitivity(metrics: pd.DataFrame) -> dict:
     for eps in [0.0, 1e-9, 1e-6, 1e-3]:
         s = eps_to_set[eps]
         membership[eps] = {
-            "n":          len(s),
+            "n": len(s),
             "jaccard_vs_current": round(_jaccard(s, ref_set), 4),
-            "only_in_this":  len(s - ref_set),
-            "only_in_curr":  len(ref_set - s),
+            "only_in_this": len(s - ref_set),
+            "only_in_curr": len(ref_set - s),
         }
 
     # Stability assessment.
-    n_exact  = eps_to_n[0.0]
-    n_curr   = eps_to_n[pareto_eps]
+    n_exact = eps_to_n[0.0]
+    n_curr = eps_to_n[pareto_eps]
     n_coarse = eps_to_n[1e-3]
-    j_exact  = membership[0.0]["jaccard_vs_current"]
+    j_exact = membership[0.0]["jaccard_vs_current"]
     if j_exact < 0.9:
         note = (
             f"Front at eps=0 (n={n_exact}) shares only {j_exact:.0%} membership with "
@@ -1202,12 +1188,11 @@ def _rank1_eps_sensitivity(metrics: pd.DataFrame) -> dict:
         )
     else:
         note = (
-            f"Front stable across all tolerances (Jaccard={j_exact:.0%}, "
-            f"{n_exact}→{n_curr}→{n_coarse}).  Rank-1 set is robust."
+            f"Front stable across all tolerances (Jaccard={j_exact:.0%}, {n_exact}→{n_curr}→{n_coarse}).  Rank-1 set is robust."
         )
 
     result: dict = {f"eps_{eps:.0e}".replace("e-0", "e-"): v for eps, v in eps_to_n.items()}
-    result["membership"]  = membership
+    result["membership"] = membership
     result["description"] = (
         f"Rank-1 count at eps=0: {n_exact}  |  eps=1e-9: {eps_to_n[1e-9]}  |  "
         f"eps=1e-6 (current): {n_curr}  |  eps=1e-3: {n_coarse}.  {note}"
@@ -1216,6 +1201,7 @@ def _rank1_eps_sensitivity(metrics: pd.DataFrame) -> dict:
 
 
 # ── Sensitivity comparison ────────────────────────────────────────────────────
+
 
 def _sensitivity_comparison(metrics: pd.DataFrame) -> dict:
     """Compare Pareto front membership with and without interpolated compositions.
@@ -1232,21 +1218,21 @@ def _sensitivity_comparison(metrics: pd.DataFrame) -> dict:
     if "interpolated" not in metrics.columns or not metrics["interpolated"].fillna(False).any():
         return {"n_interpolated_total": 0, "description": "No interpolated compositions."}
 
-    ranked        = metrics.dropna(subset=["pareto_rank"])
-    interp_mask   = ranked["interpolated"].fillna(False)
+    ranked = metrics.dropna(subset=["pareto_rank"])
+    interp_mask = ranked["interpolated"].fillna(False)
     complete_only = ranked[~interp_mask].copy()
-    interp_comps  = ranked[interp_mask].copy()
+    interp_comps = ranked[interp_mask].copy()
 
     # Interpolated comps on the full front.
     interp_on_full_front = interp_comps[interp_comps["pareto_rank"] == 1]
-    n_interp_on_front    = len(interp_on_full_front)
+    n_interp_on_front = len(interp_on_full_front)
 
     # Re-rank without interpolated compositions to get complete-only front.
-    _primary     = [("mean_dG_hull", "min"), ("strict_frac", "max")]
-    r_complete   = _assign_pareto_ranks(complete_only, _primary)
-    complete_front_idx  = set(complete_only.index[r_complete == 1])
-    full_front_idx      = set(ranked.index[ranked["pareto_rank"] == 1])
-    noninterp_on_full   = full_front_idx - set(interp_comps.index)
+    _primary = [("mean_dG_hull", "min"), ("strict_frac", "max")]
+    r_complete = _assign_pareto_ranks(complete_only, _primary)
+    complete_front_idx = set(complete_only.index[r_complete == 1])
+    full_front_idx = set(ranked.index[ranked["pareto_rank"] == 1])
+    noninterp_on_full = full_front_idx - set(interp_comps.index)
 
     # Compositions displaced: on complete-only front but NOT on full front
     # (a newly included interpolated comp dominated them).
@@ -1256,21 +1242,25 @@ def _sensitivity_comparison(metrics: pd.DataFrame) -> dict:
     # (shouldn't happen — adding more compositions can only dominate existing ones).
     gained_idx = noninterp_on_full - complete_front_idx
 
-    displaced_rows = complete_only.loc[list(displaced_idx), ["system", "comp_label", "strict_frac", "mean_dG_hull"]] if displaced_idx else pd.DataFrame()
+    displaced_rows = (
+        complete_only.loc[list(displaced_idx), ["system", "comp_label", "strict_frac", "mean_dG_hull"]]
+        if displaced_idx
+        else pd.DataFrame()
+    )
     interp_on_front_rows = interp_on_full_front[["system", "comp_label", "strict_frac", "mean_dG_hull"]]
 
     changed = n_interp_on_front > 0 or len(displaced_idx) > 0
 
     result = {
-        "n_interpolated_total":      len(interp_comps),
-        "n_interpolated_on_front":   n_interp_on_front,
-        "n_front_complete_only":     len(complete_front_idx),
-        "n_front_full":              len(full_front_idx),
-        "n_displaced_by_interp":     len(displaced_idx),
-        "n_gained_by_interp":        len(gained_idx),
-        "interp_changed_front":      changed,
-        "displaced_compositions":    displaced_rows.to_dict("records"),
-        "interpolated_on_front":     interp_on_front_rows.to_dict("records"),
+        "n_interpolated_total": len(interp_comps),
+        "n_interpolated_on_front": n_interp_on_front,
+        "n_front_complete_only": len(complete_front_idx),
+        "n_front_full": len(full_front_idx),
+        "n_displaced_by_interp": len(displaced_idx),
+        "n_gained_by_interp": len(gained_idx),
+        "interp_changed_front": changed,
+        "displaced_compositions": displaced_rows.to_dict("records"),
+        "interpolated_on_front": interp_on_front_rows.to_dict("records"),
         "description": (
             f"{len(interp_comps)} interpolated compositions in ranking.  "
             f"{n_interp_on_front} interpolated comps on primary Pareto front.  "
@@ -1290,6 +1280,7 @@ def _sensitivity_comparison(metrics: pd.DataFrame) -> dict:
 
 # ── Supplementary stability metrics ──────────────────────────────────────────
 
+
 def _build_gs_lookup(raw: pd.DataFrame) -> dict[str, dict[float, dict[tuple, float]]]:
     """Build {system → {T → {comp_tuple → G_ss}}} lookup from raw parquet.
 
@@ -1299,14 +1290,12 @@ def _build_gs_lookup(raw: pd.DataFrame) -> dict[str, dict[float, dict[tuple, flo
     if "G_ss" not in raw.columns:
         return {}
     valid = raw[raw["G_ss"].notna()][["system", "T", "composition", "G_ss"]].copy()
-    valid["_comp"] = valid["composition"].apply(
-        lambda s: tuple(round(float(x), 4) for x in s.split(","))
-    )
+    valid["_comp"] = valid["composition"].apply(lambda s: tuple(round(float(x), 4) for x in s.split(",")))
     lookup: dict = {}
     for sys_name, sys_df in valid.groupby("system", sort=False):
         lookup[sys_name] = {}
         for t_val, t_df in sys_df.groupby("T", sort=False):
-            lookup[sys_name][float(t_val)] = dict(zip(t_df["_comp"], t_df["G_ss"]))
+            lookup[sys_name][float(t_val)] = dict(zip(t_df["_comp"], t_df["G_ss"], strict=False))
     return lookup
 
 
@@ -1393,9 +1382,7 @@ def _simplex_hessian_min_eig(
                 if g is None:
                     return float("nan")
                 corners[key] = g
-            hess[i, j] = hess[j, i] = (
-                corners["pp"] - corners["pm"] - corners["mp"] + corners["mm"]
-            ) / (4.0 * h * h)
+            hess[i, j] = hess[j, i] = (corners["pp"] - corners["pm"] - corners["mp"] + corners["mm"]) / (4.0 * h * h)
 
     try:
         return float(np.linalg.eigvalsh(hess).min())
@@ -1455,10 +1442,7 @@ def _finite_sep_margin(
 
     # Exclude compositions within min_sep AND those with non-finite G_ss.
     eligible = [
-        (c, g)
-        for c, g in t_gs.items()
-        if np.isfinite(g)
-        and max(abs(c[i] - comp[i]) for i in range(n_metals)) >= min_sep - 1e-9
+        (c, g) for c, g in t_gs.items() if np.isfinite(g) and max(abs(c[i] - comp[i]) for i in range(n_metals)) >= min_sep - 1e-9
     ]
 
     if len(eligible) < n_metals:
@@ -1514,8 +1498,11 @@ def _compute_supplementary_metrics(
     # Initialise all supplementary columns up front so downstream code (Excel
     # export, parquet write) always sees them, even when computation is skipped.
     _supp_float_cols = [
-        "hessian_min_eig_mean", "hessian_min_eig_min", "hessian_all_stable_frac",
-        "ss_fsm_mean", "ss_fsm_min",
+        "hessian_min_eig_mean",
+        "hessian_min_eig_min",
+        "hessian_all_stable_frac",
+        "ss_fsm_mean",
+        "ss_fsm_min",
     ]
     out = metrics.copy()
     for col in _supp_float_cols:
@@ -1541,13 +1528,9 @@ def _compute_supplementary_metrics(
     gs_lookup = _build_gs_lookup(raw_t)
 
     if supp_metrics_rank1_only:
-        target_comps = metrics[metrics["pareto_rank"] == 1][
-            ["system", "composition", "n_metals"]
-        ].copy()
+        target_comps = metrics[metrics["pareto_rank"] == 1][["system", "composition", "n_metals"]].copy()
     else:
-        target_comps = metrics.dropna(subset=["pareto_rank"])[
-            ["system", "composition", "n_metals"]
-        ].copy()
+        target_comps = metrics.dropna(subset=["pareto_rank"])[["system", "composition", "n_metals"]].copy()
 
     n_target = len(target_comps)
     t_grid = [t for t in _EXPECTED_T_GRID if analysis_T_min <= t <= analysis_T_max]
@@ -1579,13 +1562,11 @@ def _compute_supplementary_metrics(
 
         results[(sys, comp_str)] = {
             "hessian_min_eig_mean": float(np.mean(eigs)) if eigs else float("nan"),
-            "hessian_min_eig_min":  float(np.min(eigs))  if eigs else float("nan"),
-            "hessian_all_stable_frac": (
-                float(sum(e > 0 for e in eigs) / len(eigs)) if eigs else float("nan")
-            ),
+            "hessian_min_eig_min": float(np.min(eigs)) if eigs else float("nan"),
+            "hessian_all_stable_frac": (float(sum(e > 0 for e in eigs) / len(eigs)) if eigs else float("nan")),
             "n_valid_T_hessian": len(eigs),
-            "ss_fsm_mean": float(np.mean(margins))  if margins else float("nan"),
-            "ss_fsm_min":  float(np.min(margins))   if margins else float("nan"),
+            "ss_fsm_mean": float(np.mean(margins)) if margins else float("nan"),
+            "ss_fsm_min": float(np.min(margins)) if margins else float("nan"),
             "n_valid_T_fsm": len(margins),
         }
 
@@ -1596,11 +1577,8 @@ def _compute_supplementary_metrics(
 
     # Coverage diagnostics — make incomplete results visible.
     n_zero_hessian = sum(1 for v in results.values() if v["n_valid_T_hessian"] == 0)
-    n_zero_fsm     = sum(1 for v in results.values() if v["n_valid_T_fsm"] == 0)
-    n_partial_fsm  = sum(
-        1 for v in results.values()
-        if 0 < v["n_valid_T_fsm"] < n_t_expected
-    )
+    n_zero_fsm = sum(1 for v in results.values() if v["n_valid_T_fsm"] == 0)
+    n_partial_fsm = sum(1 for v in results.values() if 0 < v["n_valid_T_fsm"] < n_t_expected)
     if n_zero_hessian:
         print(
             f"  Warning: {n_zero_hessian}/{n_target} compositions have zero valid "
@@ -1627,10 +1605,7 @@ def _compute_supplementary_metrics(
     # Flag compositions where hessian was computed but is negative at every T step.
     # Globally stable (rank-1) but G_ss locally concave — stability maintained by
     # fixed-phase dominance of neighbouring SS compositions, not G_ss convexity.
-    out["curvature_flagged"] = (
-        (out["n_valid_T_hessian"] > 0) &
-        (out["hessian_all_stable_frac"].fillna(1.0) == 0.0)
-    )
+    out["curvature_flagged"] = (out["n_valid_T_hessian"] > 0) & (out["hessian_all_stable_frac"].fillna(1.0) == 0.0)
     n_flagged = int(out["curvature_flagged"].sum())
     if n_flagged:
         print(
@@ -1642,6 +1617,7 @@ def _compute_supplementary_metrics(
 
 
 # ── Terminal output ───────────────────────────────────────────────────────────
+
 
 def _print_top_n(metrics: pd.DataFrame, n: int = top_n) -> None:
     """Print two terminal tables: Pareto-ranked and candidate-ranked top-N.
@@ -1674,15 +1650,15 @@ def _print_top_n(metrics: pd.DataFrame, n: int = top_n) -> None:
     print(hdr)
     print("─" * len(hdr))
     for i, row in ranked.iterrows():
-        label   = str(row.get("comp_label", row["composition"]))[:30]
-        p_rank  = int(row["pareto_rank"])
-        a_rank  = int(row["pareto_rank_alt"])  if pd.notna(row.get("pareto_rank_alt"))  else -1
+        label = str(row.get("comp_label", row["composition"]))[:30]
+        p_rank = int(row["pareto_rank"])
+        a_rank = int(row["pareto_rank_alt"]) if pd.notna(row.get("pareto_rank_alt")) else -1
         t3_rank = int(row["pareto_rank_3obj"]) if pd.notna(row.get("pareto_rank_3obj")) else -1
-        flag    = str(row.get("strict_unique_flag", ""))
-        t_span  = row.get("strict_T_span", float("nan"))
-        interp  = "[i]" if row.get("interpolated", False) else "   "
+        flag = str(row.get("strict_unique_flag", ""))
+        t_span = row.get("strict_T_span", float("nan"))
+        interp = "[i]" if row.get("interpolated", False) else "   "
         print(
-            f"{i+1:>3}  {row['system']:<14} {label:<30} "
+            f"{i + 1:>3}  {row['system']:<14} {label:<30} "
             f"{p_rank:>7}  {a_rank:>7}  {t3_rank:>7}  "
             f"{row['mean_dG_hull']:>9.4f}  {row['strict_frac']:>7.4f}  "
             f"{row['unique_frac']:>7.4f}  {t_span:>9.0f}  {flag:>2}  {interp}"
@@ -1692,39 +1668,27 @@ def _print_top_n(metrics: pd.DataFrame, n: int = top_n) -> None:
     # ── Table 2: Experimental candidates (entropy-prioritized) ───────────────
     if "global_candidate_rank" not in metrics.columns:
         return
-    cand = (
-        metrics[metrics["global_candidate_rank"].notna()]
-        .sort_values("global_candidate_rank")
-        .head(n)
-        .reset_index(drop=True)
-    )
+    cand = metrics[metrics["global_candidate_rank"].notna()].sort_values("global_candidate_rank").head(n).reset_index(drop=True)
     if cand.empty:
         return
-    hdr2 = (
-        f"{'#':>3}  {'System':<14} {'Composition':<30} "
-        f"{'G-Cand':>7}  {'s_norm':>7}  "
-        f"{'FSM':>9}  {'Hessian':>9}  {'P-Rank':>7}"
-    )
+    hdr2 = f"{'#':>3}  {'System':<14} {'Composition':<30} {'G-Cand':>7}  {'s_norm':>7}  {'FSM':>9}  {'Hessian':>9}  {'P-Rank':>7}"
     print(f"Top {n} experimental candidates by global_candidate_rank")
     print("  (entropy-first; eligible rank-1 only — NOT a thermodynamic ranking):")
     print(hdr2)
     print("─" * len(hdr2))
     for i, row in cand.iterrows():
-        label  = str(row.get("comp_label", row["composition"]))[:30]
+        label = str(row.get("comp_label", row["composition"]))[:30]
         g_rank = int(row["global_candidate_rank"])
         s_norm = row.get("s_config_norm", float("nan"))
-        fsm    = row.get("ss_fsm_mean",   float("nan"))
-        hess   = row.get("hessian_min_eig_mean", float("nan"))
+        fsm = row.get("ss_fsm_mean", float("nan"))
+        hess = row.get("hessian_min_eig_mean", float("nan"))
         p_rank = int(row["pareto_rank"]) if pd.notna(row.get("pareto_rank")) else -1
-        print(
-            f"{i+1:>3}  {row['system']:<14} {label:<30} "
-            f"{g_rank:>7}  {s_norm:>7.4f}  "
-            f"{fsm:>9.4f}  {hess:>9.4f}  {p_rank:>7}"
-        )
+        print(f"{i + 1:>3}  {row['system']:<14} {label:<30} {g_rank:>7}  {s_norm:>7.4f}  {fsm:>9.4f}  {hess:>9.4f}  {p_rank:>7}")
     print()
 
 
 # ── Analysis summary text ─────────────────────────────────────────────────────
+
 
 def _write_summary_txt(
     metrics: pd.DataFrame,
@@ -1746,26 +1710,19 @@ def _write_summary_txt(
         eps_sensitivity: Optional dict from ``_rank1_eps_sensitivity``.
         n_incomplete: Count of compositions excluded for insufficient T coverage.
     """
-    ranked = (
-        metrics.dropna(subset=["pareto_rank"])
-        .sort_values(_SECONDARY_SORT, ascending=_SECONDARY_ASC)
-    )
-    front  = ranked[ranked["pareto_rank"] == 1]
-    top20  = ranked.head(20)
+    ranked = metrics.dropna(subset=["pareto_rank"]).sort_values(_SECONDARY_SORT, ascending=_SECONDARY_ASC)
+    front = ranked[ranked["pareto_rank"] == 1]
+    top20 = ranked.head(20)
 
-    n_total_metrics   = len(metrics)
-    n_interpolated    = int(metrics["interpolated"].fillna(False).sum())
-    n_excl_sf         = int(comparison.get("n_excluded_strict_frac", 0))
-    n_ranked          = len(ranked)
+    n_total_metrics = len(metrics)
+    n_interpolated = int(metrics["interpolated"].fillna(False).sum())
+    n_excl_sf = int(comparison.get("n_excluded_strict_frac", 0))
+    n_ranked = len(ranked)
 
     # Entropy-prioritized candidate top-20.
     cand_top20: pd.DataFrame = pd.DataFrame()
     if "global_candidate_rank" in metrics.columns:
-        cand_top20 = (
-            metrics[metrics["global_candidate_rank"].notna()]
-            .sort_values("global_candidate_rank")
-            .head(20)
-        )
+        cand_top20 = metrics[metrics["global_candidate_rank"].notna()].sort_values("global_candidate_rank").head(20)
 
     lines: list[str] = [
         "=" * 72,
@@ -1792,36 +1749,32 @@ def _write_summary_txt(
         f"  Alt-only               : {comparison['n_only_alt']}",
         "",
         "Metric ranges (ranked compositions only):",
-        f"  mean_dG_hull  : {ranked['mean_dG_hull'].min():.4f} – "
-          f"{ranked['mean_dG_hull'].max():.4f} eV/f.u.",
-        f"  strict_frac   : {ranked['strict_frac'].min():.4f} – "
-          f"{ranked['strict_frac'].max():.4f}",
-        f"  ss_auc        : {ranked['ss_auc'].min():.4f} – "
-          f"{ranked['ss_auc'].max():.4f}  (normalized)",
-        f"  unique_frac   : {ranked['unique_frac'].min():.4f} – "
-          f"{ranked['unique_frac'].max():.4f}",
+        f"  mean_dG_hull  : {ranked['mean_dG_hull'].min():.4f} – {ranked['mean_dG_hull'].max():.4f} eV/f.u.",
+        f"  strict_frac   : {ranked['strict_frac'].min():.4f} – {ranked['strict_frac'].max():.4f}",
+        f"  ss_auc        : {ranked['ss_auc'].min():.4f} – {ranked['ss_auc'].max():.4f}  (normalized)",
+        f"  unique_frac   : {ranked['unique_frac'].min():.4f} – {ranked['unique_frac'].max():.4f}",
         "",
         "Primary front (rank = 1) best values:",
         f"  lowest mean_dG_hull  : {front['mean_dG_hull'].min():.4f} eV/f.u.  "
-          f"({front.loc[front['mean_dG_hull'].idxmin(), 'system']} "
-          f"{front.loc[front['mean_dG_hull'].idxmin(), 'comp_label']})",
+        f"({front.loc[front['mean_dG_hull'].idxmin(), 'system']} "
+        f"{front.loc[front['mean_dG_hull'].idxmin(), 'comp_label']})",
         f"  highest strict_frac  : {front['strict_frac'].max():.4f}  "
-          f"({front.loc[front['strict_frac'].idxmax(), 'system']} "
-          f"{front.loc[front['strict_frac'].idxmax(), 'comp_label']})",
+        f"({front.loc[front['strict_frac'].idxmax(), 'system']} "
+        f"{front.loc[front['strict_frac'].idxmax(), 'comp_label']})",
         f"  highest ss_auc       : {front['ss_auc'].max():.4f}  "
-          f"({front.loc[front['ss_auc'].idxmax(), 'system']} "
-          f"{front.loc[front['ss_auc'].idxmax(), 'comp_label']})",
+        f"({front.loc[front['ss_auc'].idxmax(), 'system']} "
+        f"{front.loc[front['ss_auc'].idxmax(), 'comp_label']})",
         "",
         "Top 20 compositions (primary rank, then strict_frac↓, dG_hull↑, unique_frac↓):",
         f"  {'#':>2}  {'System':<14}  {'Composition':<30}  "
-          f"{'P':>4}  {'dG':>8}  {'strict':>7}  {'unique':>7}  {'T_span':>7}  {'!':>2}",
+        f"{'P':>4}  {'dG':>8}  {'strict':>7}  {'unique':>7}  {'T_span':>7}  {'!':>2}",
     ]
     for i, (_, row) in enumerate(top20.iterrows(), 1):
         t_span = row.get("strict_T_span", float("nan"))
-        flag   = str(row.get("strict_unique_flag", ""))
+        flag = str(row.get("strict_unique_flag", ""))
         lines.append(
             f"  {i:>2}. {row['system']:<14}  "
-            f"{str(row.get('comp_label',''))[:30]:<30}  "
+            f"{str(row.get('comp_label', ''))[:30]:<30}  "
             f"{int(row['pareto_rank']):>4}  "
             f"{row['mean_dG_hull']:>8.4f}  "
             f"{row['strict_frac']:>7.4f}  "
@@ -1836,24 +1789,23 @@ def _write_summary_txt(
             "",
             f"Top 20 experimental candidates by global_candidate_rank ({n_elig} eligible):",
             "  (entropy-first within eligibility-filtered rank-1 — NOT a thermodynamic ranking)",
-            f"  {'#':>2}  {'System':<14}  {'Composition':<30}  "
-            f"{'G-Cand':>7}  {'s_norm':>7}  {'FSM':>8}  {'P-Rank':>7}",
+            f"  {'#':>2}  {'System':<14}  {'Composition':<30}  {'G-Cand':>7}  {'s_norm':>7}  {'FSM':>8}  {'P-Rank':>7}",
         ]
         for i, (_, row) in enumerate(cand_top20.iterrows(), 1):
             g_rank = int(row["global_candidate_rank"])
             s_norm = row.get("s_config_norm", float("nan"))
-            fsm    = row.get("ss_fsm_mean",   float("nan"))
+            fsm = row.get("ss_fsm_mean", float("nan"))
             p_rank = int(row["pareto_rank"]) if pd.notna(row.get("pareto_rank")) else -1
             lines.append(
                 f"  {i:>2}. {row['system']:<14}  "
-                f"{str(row.get('comp_label',''))[:30]:<30}  "
+                f"{str(row.get('comp_label', ''))[:30]:<30}  "
                 f"{g_rank:>7}  {s_norm:>7.4f}  {fsm:>8.4f}  {p_rank:>7}"
             )
 
     # Sensitivity analysis section.
     if sensitivity and sensitivity.get("n_interpolated_total", 0) > 0:
         n_disp = sensitivity.get("n_displaced_by_interp", 0)
-        n_on   = sensitivity.get("n_interpolated_on_front", 0)
+        n_on = sensitivity.get("n_interpolated_on_front", 0)
         lines += [
             "",
             "Sensitivity Analysis (interpolated compositions):",
@@ -1867,11 +1819,11 @@ def _write_summary_txt(
         if n_on > 0:
             lines.append("  Interpolated comps on front:")
             for r in sensitivity.get("interpolated_on_front", []):
-                lines.append(f"    {r.get('system','')} {r.get('comp_label','')}")
+                lines.append(f"    {r.get('system', '')} {r.get('comp_label', '')}")
         if n_disp > 0:
             lines.append("  Displaced non-interpolated comps:")
             for r in sensitivity.get("displaced_compositions", []):
-                lines.append(f"    {r.get('system','')} {r.get('comp_label','')}")
+                lines.append(f"    {r.get('system', '')} {r.get('comp_label', '')}")
         lines += [
             "  Note: Interpolated dG_above_hull and ss_fraction values are linearly",
             "  estimated from neighboring calculated T steps.  Boolean stability flags",
@@ -1973,6 +1925,7 @@ def _write_summary_txt(
 
 # ── Excel workbook ────────────────────────────────────────────────────────────
 
+
 def _autoformat_sheet(ws, df: pd.DataFrame) -> None:
     """Apply auto-width, frozen header, and column filters to a worksheet.
 
@@ -1987,9 +1940,9 @@ def _autoformat_sheet(ws, df: pd.DataFrame) -> None:
 
     for col_idx, col_name in enumerate(df.columns, start=1):
         col_letter = get_column_letter(col_idx)
-        max_len    = max(len(str(col_name)), 8)
+        max_len = max(len(str(col_name)), 8)
         for cell in ws[col_letter][1:]:
-            try:
+            try:  # noqa: SIM105
                 max_len = max(max_len, len(str(cell.value)) if cell.value is not None else 0)
             except TypeError:
                 pass
@@ -2008,15 +1961,19 @@ def _apply_rank_colorscale(ws, df: pd.DataFrame) -> None:
 
     if "pareto_rank" not in df.columns:
         return
-    rank_col   = df.columns.get_loc("pareto_rank") + 1
+    rank_col = df.columns.get_loc("pareto_rank") + 1
     col_letter = get_column_letter(rank_col)
-    n_rows     = len(df)
+    n_rows = len(df)
     ws.conditional_formatting.add(
         f"{col_letter}2:{col_letter}{n_rows + 1}",
         ColorScaleRule(
-            start_type="min", start_color="63BE7B",
-            mid_type="percentile", mid_value=50, mid_color="FFEB84",
-            end_type="max", end_color="F8696B",
+            start_type="min",
+            start_color="63BE7B",
+            mid_type="percentile",
+            mid_value=50,
+            mid_color="FFEB84",
+            end_type="max",
+            end_color="F8696B",
         ),
     )
 
@@ -2078,7 +2035,7 @@ def _assign_candidate_ranks(metrics: pd.DataFrame) -> pd.DataFrame:
         fracs = [row[c] for c in x_cols if pd.notna(row[c]) and row[c] > 1e-9]
         if not fracs:
             return float("nan"), float("nan")
-        s = -sum(f * np.log(f) for f in fracs)   # s > 0
+        s = -sum(f * np.log(f) for f in fracs)  # s > 0
         n = len(fracs) if n_metals_col is None else int(row["n_metals"]) if pd.notna(row.get("n_metals")) else len(fracs)
         s_norm = s / np.log(n) if n > 1 else 0.0
         return float(_R * s), float(s_norm)
@@ -2097,10 +2054,10 @@ def _assign_candidate_ranks(metrics: pd.DataFrame) -> pd.DataFrame:
             n = n_present.astype(float)
         with np.errstate(divide="ignore", invalid="ignore"):
             s_norm = np.where(n > 1, s / np.log(np.maximum(n, 2)), 0.0)
-        out["s_config"]      = np.where(n_present > 0, _R * s, np.nan)
+        out["s_config"] = np.where(n_present > 0, _R * s, np.nan)
         out["s_config_norm"] = np.where(n_present > 0, s_norm, np.nan)
     else:
-        out["s_config"]      = float("nan")
+        out["s_config"] = float("nan")
         out["s_config_norm"] = float("nan")
 
     # ── Eligibility filter ───────────────────────────────────────────────────
@@ -2111,16 +2068,16 @@ def _assign_candidate_ranks(metrics: pd.DataFrame) -> pd.DataFrame:
         else pd.Series(True, index=ranked.index)
     )
     eligible_mask = (
-        (ranked["pareto_rank"] == 1) &
-        (ranked["strict_frac"] == 1.0) &
-        (ranked["unique_frac"] == 1.0) &
-        (ranked["mean_dG_hull"].abs() < 1e-6) &
-        (~ranked["interpolated"].fillna(False)) &
-        _curvature_ok
+        (ranked["pareto_rank"] == 1)
+        & (ranked["strict_frac"] == 1.0)
+        & (ranked["unique_frac"] == 1.0)
+        & (ranked["mean_dG_hull"].abs() < 1e-6)
+        & (~ranked["interpolated"].fillna(False))
+        & _curvature_ok
     )
     eligible_idx = ranked.index[eligible_mask]
 
-    out["candidate_rank"]        = pd.array([pd.NA] * len(out), dtype=pd.Int64Dtype())
+    out["candidate_rank"] = pd.array([pd.NA] * len(out), dtype=pd.Int64Dtype())
     out["global_candidate_rank"] = pd.array([pd.NA] * len(out), dtype=pd.Int64Dtype())
 
     if len(eligible_idx) == 0:
@@ -2134,12 +2091,12 @@ def _assign_candidate_ranks(metrics: pd.DataFrame) -> pd.DataFrame:
         return (v / tol).round() * tol
 
     elig["_h_bin"] = _bin_col("hessian_min_eig_mean", candidate_hessian_tol)
-    elig["_f_bin"] = _bin_col("ss_fsm_mean",           candidate_fsm_tol)
+    elig["_f_bin"] = _bin_col("ss_fsm_mean", candidate_fsm_tol)
 
     # ── Within-system candidate_rank ─────────────────────────────────────────
     # s_config_norm (primary) → hessian bin → FSM bin
     within_sort = ["s_config_norm", "_h_bin", "_f_bin"]
-    within_asc  = [False,           False,    False]
+    within_asc = [False, False, False]
     candidate_ranks: dict[int, int] = {}
     for _sys, grp in elig.groupby("system", sort=False):
         sorted_grp = grp.sort_values(within_sort, ascending=within_asc, na_position="last")
@@ -2149,30 +2106,22 @@ def _assign_candidate_ranks(metrics: pd.DataFrame) -> pd.DataFrame:
     # ── Global global_candidate_rank ─────────────────────────────────────────
     # s_config_norm (primary) → FSM bin tiebreaker; no Hessian (dimension-dependent)
     global_sort = ["s_config_norm", "_f_bin"]
-    global_asc  = [False,           False]
+    global_asc = [False, False]
     global_sorted = elig.sort_values(global_sort, ascending=global_asc, na_position="last")
-    global_ranks: dict[int, int] = {
-        idx: rank_i
-        for rank_i, idx in enumerate(global_sorted.index, start=1)
-    }
+    global_ranks: dict[int, int] = {idx: rank_i for rank_i, idx in enumerate(global_sorted.index, start=1)}
 
     for idx in eligible_idx:
-        out.at[idx, "candidate_rank"]        = candidate_ranks[idx]
+        out.at[idx, "candidate_rank"] = candidate_ranks[idx]
         out.at[idx, "global_candidate_rank"] = global_ranks[idx]
 
     # ── Validation print ─────────────────────────────────────────────────────
     if verbose_ranking:
-        top_global = (
-            elig
-            .assign(_gr=elig.index.map(global_ranks))
-            .sort_values("_gr")
-            .head(8)
-        )
+        top_global = elig.assign(_gr=elig.index.map(global_ranks)).sort_values("_gr").head(8)
         print("\n  Candidate ranking validation — top 8 globally:")
         for _, row in top_global.iterrows():
             print(
-                f"    global#{int(row['_gr']):<4} {row.get('system','?'):<20} "
-                f"comp={row.get('composition','?'):<20} "
+                f"    global#{int(row['_gr']):<4} {row.get('system', '?'):<20} "
+                f"comp={row.get('composition', '?'):<20} "
                 f"s_norm={row.get('s_config_norm', float('nan')):.3f}  "
                 f"fsm_bin={row.get('_f_bin', float('nan')):.4f}  "
                 f"hess_bin={row.get('_h_bin', float('nan')):.4f}"
@@ -2217,13 +2166,17 @@ def _build_experimental_shortlist(metrics: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame()
 
     ranked = metrics.dropna(subset=["pareto_rank"])
-    n_rank1        = int((ranked["pareto_rank"] == 1).sum())
-    n_hc           = len(eligible)
-    n_curv_flagged = int(
-        ((ranked["pareto_rank"] == 1) &
-         ranked.get("curvature_flagged", pd.Series(False, index=ranked.index)).fillna(False)
-        ).sum()
-    ) if "curvature_flagged" in ranked.columns else 0
+    n_rank1 = int((ranked["pareto_rank"] == 1).sum())
+    n_hc = len(eligible)
+    n_curv_flagged = (
+        int(
+            (
+                (ranked["pareto_rank"] == 1) & ranked.get("curvature_flagged", pd.Series(False, index=ranked.index)).fillna(False)
+            ).sum()
+        )
+        if "curvature_flagged" in ranked.columns
+        else 0
+    )
 
     eligible["shortlist_group"] = "high_confidence"
     eligible["shortlist_note"] = (
@@ -2243,8 +2196,7 @@ def _build_experimental_shortlist(metrics: pd.DataFrame) -> pd.DataFrame:
     )
 
     shortlist = (
-        eligible
-        .sort_values(["n_metals", "system", "candidate_rank"], ascending=[False, True, True])
+        eligible.sort_values(["n_metals", "system", "candidate_rank"], ascending=[False, True, True])
         .groupby("system", sort=False)
         .head(shortlist_per_system)
         .sort_values(["n_metals", "system", "candidate_rank"], ascending=[False, True, True])
@@ -2275,9 +2227,7 @@ def _build_excel(
         path: Output .xlsx path.
     """
     ranked_all = (
-        metrics.dropna(subset=["pareto_rank"])
-        .sort_values(_SECONDARY_SORT, ascending=_SECONDARY_ASC)
-        .reset_index(drop=True)
+        metrics.dropna(subset=["pareto_rank"]).sort_values(_SECONDARY_SORT, ascending=_SECONDARY_ASC).reset_index(drop=True)
     )
 
     # Top Candidates: scan global_candidate_rank ascending, enforce top_per_system
@@ -2291,7 +2241,7 @@ def _build_excel(
         _pool_sorted = ranked_all.copy()
 
     seen: set[tuple] = set()
-    sys_counts: dict[str, int] = {}     # total selected per system
+    sys_counts: dict[str, int] = {}  # total selected per system
     top_overall_rows: list[pd.Series] = []
 
     for _, row in _pool_sorted.iterrows():
@@ -2299,7 +2249,7 @@ def _build_excel(
             break
         sys_ = row["system"]
         if sys_counts.get(sys_, 0) >= top_per_system:
-            continue                    # system already at cap — skip
+            continue  # system already at cap — skip
         key = (sys_, row["composition"])
         top_overall_rows.append(row)
         seen.add(key)
@@ -2310,11 +2260,9 @@ def _build_excel(
     sys_extra: list[pd.Series] = []
     # Fill remaining per-system slots (systems with fewer than top_per_system
     # selections that weren't reached by the global top_n scan).
-    for _sys, sg in (
-        (_cand_pool if _has_cand_rank else ranked_all).groupby("system", sort=False)
-    ):
+    for _sys, sg in (_cand_pool if _has_cand_rank else ranked_all).groupby("system", sort=False):
         already = sys_counts.get(_sys, 0)
-        slots   = top_per_system - already
+        slots = top_per_system - already
         if slots <= 0:
             continue
         sg_sorted = (
@@ -2350,11 +2298,11 @@ def _build_excel(
     # Pareto Front sheet: primary rank = 1 with all three frontier flags.
     pareto_front = ranked_all[ranked_all["pareto_rank"] == 1].copy()
     pareto_front["in_primary_front"] = True
-    pareto_front["in_alt_front"]     = pareto_front["pareto_rank_alt"]  == 1
-    pareto_front["in_3obj_front"]    = pareto_front["pareto_rank_3obj"] == 1
+    pareto_front["in_alt_front"] = pareto_front["pareto_rank_alt"] == 1
+    pareto_front["in_3obj_front"] = pareto_front["pareto_rank_3obj"] == 1
 
     # Temperature Data: top_n compositions only.
-    top_keys  = top_candidates[["system", "composition"]].assign(_k=True)
+    top_keys = top_candidates[["system", "composition"]].assign(_k=True)
     temp_data = (
         raw.merge(top_keys, on=["system", "composition"], how="inner")
         .drop(columns=["_k"])
@@ -2366,90 +2314,93 @@ def _build_excel(
         metrics.dropna(subset=["pareto_rank"])
         .groupby("system", sort=False)
         .agg(
-            n_compositions          = ("composition",      "count"),
-            n_primary_front         = ("pareto_rank",      lambda x: int((x == 1).sum())),
-            n_alt_front             = ("pareto_rank_alt",  lambda x: int((x == 1).sum())),
-            n_3obj_front            = ("pareto_rank_3obj", lambda x: int((x == 1).sum())),
-            best_primary_rank       = ("pareto_rank",      "min"),
-            mean_dG_hull_best       = ("mean_dG_hull",     "min"),
-            strict_frac_best        = ("strict_frac",      "max"),
-            ss_auc_best             = ("ss_auc",           "max"),
-            unique_frac_best        = ("unique_frac",      "max"),
-            strict_T_span_best      = ("strict_T_span",    "max"),
+            n_compositions=("composition", "count"),
+            n_primary_front=("pareto_rank", lambda x: int((x == 1).sum())),
+            n_alt_front=("pareto_rank_alt", lambda x: int((x == 1).sum())),
+            n_3obj_front=("pareto_rank_3obj", lambda x: int((x == 1).sum())),
+            best_primary_rank=("pareto_rank", "min"),
+            mean_dG_hull_best=("mean_dG_hull", "min"),
+            strict_frac_best=("strict_frac", "max"),
+            ss_auc_best=("ss_auc", "max"),
+            unique_frac_best=("unique_frac", "max"),
+            strict_T_span_best=("strict_T_span", "max"),
         )
         .reset_index()
         .sort_values("best_primary_rank")
     )
 
     # Methodology sheet.
-    method_df = pd.DataFrame({
-        "Parameter": [
-            "Script",
-            "Primary frontier objectives",
-            "Alternative frontier objectives",
-            "3-objective frontier objectives",
-            "Secondary sort within rank",
-            "strict_unique_flag condition",
-            "Analysis temperature range (K)",
-            "min_valid_frac",
-            "pareto_eps",
-            "ss_threshold (from build_stability_db.py)",
-            "dG_hull_tol (from build_stability_db.py)",
-            "Data source",
-            "Frontier comparison",
-            "Interpolation",
-            "max_interpolation_gap_K",
-            "discontinuity_threshold",
-            "Candidate ranking — eligibility",
-            "Candidate ranking — within-system (candidate_rank)",
-            "Candidate ranking — global (global_candidate_rank)",
-            "Candidate ranking — note",
-        ],
-        "Value": [
-            "analyze_stability_pareto.py",
-            "minimize mean_dG_hull | maximize strict_frac",
-            "minimize mean_dG_hull | maximize ss_auc",
-            "minimize mean_dG_hull | maximize strict_frac | maximize ss_auc",
-            "strict_frac↓, mean_dG_hull↑, unique_frac↓",
-            "strict_frac >= 0.5 AND unique_frac < 0.5 × strict_frac",
-            _T_RANGE_LABEL,
-            str(min_valid_frac),
-            str(pareto_eps),
-            "0.95",
-            "0.001 eV/f.u.",
-            str((db_dir / "stability_raw.parquet").resolve()),
-            comparison["description"],
-            (
-                "Linear interpolation of dG_above_hull, ss_fraction, G_ss_formation "
-                "at interior missing T steps.  Boolean flags NOT interpolated.  "
-                "strict_frac_lb / unique_frac_lb are conservative lower bounds."
-                if interpolate_incomplete else "Disabled"
-            ),
-            str(max_interpolation_gap_K),
-            str(discontinuity_threshold),
-            (
-                "pareto_rank=1, strict_frac=1.0, unique_frac=1.0, |mean_dG_hull|<1 μeV, "
-                "not interpolated, curvature_flagged=False.  "
-                "Eligibility applied BEFORE entropy ordering."
-            ),
-            (
-                "s_config_norm↓ (primary) → Hessian bin↓ → FSM bin↓ (NaN last).  "
-                f"Hessian bin width: {candidate_hessian_tol*1e3:.0f} meV; "
-                f"FSM bin width: {candidate_fsm_tol*1e3:.1f} meV."
-            ),
-            (
-                "s_config_norm↓ (primary) → FSM bin↓ (NaN last).  "
-                "Hessian excluded: eigenvalue magnitudes are not comparable across "
-                "systems with different n_metals."
-            ),
-            (
-                "candidate_rank and global_candidate_rank are ENTROPY-PRIORITIZED "
-                "SELECTION RANKINGS, not thermodynamic stability ranks.  "
-                "They apply only to compositions already passing all stability filters.  "
-                "s_config_norm = -Σ xᵢ·ln(xᵢ) / ln(n_metals) ∈ [0,1]; 1 = equimolar."
-            ),
-        ],
-    })
+    method_df = pd.DataFrame(
+        {
+            "Parameter": [
+                "Script",
+                "Primary frontier objectives",
+                "Alternative frontier objectives",
+                "3-objective frontier objectives",
+                "Secondary sort within rank",
+                "strict_unique_flag condition",
+                "Analysis temperature range (K)",
+                "min_valid_frac",
+                "pareto_eps",
+                "ss_threshold (from build_stability_db.py)",
+                "dG_hull_tol (from build_stability_db.py)",
+                "Data source",
+                "Frontier comparison",
+                "Interpolation",
+                "max_interpolation_gap_K",
+                "discontinuity_threshold",
+                "Candidate ranking — eligibility",
+                "Candidate ranking — within-system (candidate_rank)",
+                "Candidate ranking — global (global_candidate_rank)",
+                "Candidate ranking — note",
+            ],
+            "Value": [
+                "analyze_stability_pareto.py",
+                "minimize mean_dG_hull | maximize strict_frac",
+                "minimize mean_dG_hull | maximize ss_auc",
+                "minimize mean_dG_hull | maximize strict_frac | maximize ss_auc",
+                "strict_frac↓, mean_dG_hull↑, unique_frac↓",
+                "strict_frac >= 0.5 AND unique_frac < 0.5 × strict_frac",
+                _T_RANGE_LABEL,
+                str(min_valid_frac),
+                str(pareto_eps),
+                "0.95",
+                "0.001 eV/f.u.",
+                str((db_dir / "stability_raw.parquet").resolve()),
+                comparison["description"],
+                (
+                    "Linear interpolation of dG_above_hull, ss_fraction, G_ss_formation "
+                    "at interior missing T steps.  Boolean flags NOT interpolated.  "
+                    "strict_frac_lb / unique_frac_lb are conservative lower bounds."
+                    if interpolate_incomplete
+                    else "Disabled"
+                ),
+                str(max_interpolation_gap_K),
+                str(discontinuity_threshold),
+                (
+                    "pareto_rank=1, strict_frac=1.0, unique_frac=1.0, |mean_dG_hull|<1 μeV, "
+                    "not interpolated, curvature_flagged=False.  "
+                    "Eligibility applied BEFORE entropy ordering."
+                ),
+                (
+                    "s_config_norm↓ (primary) → Hessian bin↓ → FSM bin↓ (NaN last).  "
+                    f"Hessian bin width: {candidate_hessian_tol * 1e3:.0f} meV; "
+                    f"FSM bin width: {candidate_fsm_tol * 1e3:.1f} meV."
+                ),
+                (
+                    "s_config_norm↓ (primary) → FSM bin↓ (NaN last).  "
+                    "Hessian excluded: eigenvalue magnitudes are not comparable across "
+                    "systems with different n_metals."
+                ),
+                (
+                    "candidate_rank and global_candidate_rank are ENTROPY-PRIORITIZED "
+                    "SELECTION RANKINGS, not thermodynamic stability ranks.  "
+                    "They apply only to compositions already passing all stability filters.  "
+                    "s_config_norm = -Σ xᵢ·ln(xᵢ) / ln(n_metals) ∈ [0,1]; 1 = equimolar."
+                ),
+            ],
+        }
+    )
 
     shortlist = _build_experimental_shortlist(metrics)
 
@@ -2458,37 +2409,62 @@ def _build_excel(
     # include non-AlB₂ competing phases and do NOT imply equilibrium stability.
     # n_valid_T_* report how many temperature steps had valid calculations.
     supp_cols_excel = [
-        "system", "composition", "comp_label", "n_metals",
-        "pareto_rank", "candidate_rank", "global_candidate_rank",
-        "s_config", "s_config_norm",
-        "strict_frac", "unique_frac", "mean_dG_hull",
-        "hessian_min_eig_mean", "hessian_min_eig_min", "hessian_all_stable_frac",
-        "n_valid_T_hessian", "curvature_flagged",
-        "ss_fsm_mean", "ss_fsm_min", "n_valid_T_fsm",
+        "system",
+        "composition",
+        "comp_label",
+        "n_metals",
+        "pareto_rank",
+        "candidate_rank",
+        "global_candidate_rank",
+        "s_config",
+        "s_config_norm",
+        "strict_frac",
+        "unique_frac",
+        "mean_dG_hull",
+        "hessian_min_eig_mean",
+        "hessian_min_eig_min",
+        "hessian_all_stable_frac",
+        "n_valid_T_hessian",
+        "curvature_flagged",
+        "ss_fsm_mean",
+        "ss_fsm_min",
+        "n_valid_T_fsm",
     ]
-    supp_df = metrics[
-        [c for c in supp_cols_excel if c in metrics.columns]
-    ].dropna(
-        subset=["hessian_min_eig_mean", "ss_fsm_mean"], how="all"
-    ).sort_values(
-        ["pareto_rank", "ss_fsm_mean"], ascending=[True, False]
-    ).reset_index(drop=True)
+    supp_df = (
+        metrics[[c for c in supp_cols_excel if c in metrics.columns]]
+        .dropna(subset=["hessian_min_eig_mean", "ss_fsm_mean"], how="all")
+        .sort_values(["pareto_rank", "ss_fsm_mean"], ascending=[True, False])
+        .reset_index(drop=True)
+    )
 
     # Candidate Rankings sheet: ALL eligible rank-1 compositions with candidate_rank.
     # This is the full within-system ordering, of which the shortlist is the top-N subset.
     cand_cols = [
-        "global_candidate_rank", "system", "composition", "comp_label", "n_metals",
-        "candidate_rank", "s_config_norm", "s_config",
-        "hessian_min_eig_mean", "hessian_min_eig_min", "hessian_all_stable_frac",
-        "n_valid_T_hessian", "curvature_flagged",
-        "ss_fsm_mean", "ss_fsm_min", "n_valid_T_fsm",
-        "pareto_rank", "strict_frac", "unique_frac", "mean_dG_hull",
+        "global_candidate_rank",
+        "system",
+        "composition",
+        "comp_label",
+        "n_metals",
+        "candidate_rank",
+        "s_config_norm",
+        "s_config",
+        "hessian_min_eig_mean",
+        "hessian_min_eig_min",
+        "hessian_all_stable_frac",
+        "n_valid_T_hessian",
+        "curvature_flagged",
+        "ss_fsm_mean",
+        "ss_fsm_min",
+        "n_valid_T_fsm",
+        "pareto_rank",
+        "strict_frac",
+        "unique_frac",
+        "mean_dG_hull",
     ]
     cand_df = pd.DataFrame()
     if "global_candidate_rank" in metrics.columns:
         cand_df = (
-            metrics[metrics["global_candidate_rank"].notna()]
-            [[c for c in cand_cols if c in metrics.columns]]
+            metrics[metrics["global_candidate_rank"].notna()][[c for c in cand_cols if c in metrics.columns]]
             .sort_values("global_candidate_rank")  # interleaved cross-system by global rank
             .reset_index(drop=True)
         )
@@ -2498,15 +2474,11 @@ def _build_excel(
     zero_strict = pd.DataFrame()
     if rank_filter_min_strict_frac is not None:
         _zero_mask = (
-            metrics["strict_frac"].notna() &
-            (metrics["strict_frac"] < rank_filter_min_strict_frac) &
-            metrics["pareto_rank"].isna()
+            metrics["strict_frac"].notna()
+            & (metrics["strict_frac"] < rank_filter_min_strict_frac)
+            & metrics["pareto_rank"].isna()
         )
-        zero_strict = (
-            metrics[_zero_mask]
-            .sort_values(["system", "mean_dG_hull"])
-            .reset_index(drop=True)
-        )
+        zero_strict = metrics[_zero_mask].sort_values(["system", "mean_dG_hull"]).reset_index(drop=True)
 
     # Write to a local temp file first, then move to the final path.
     # Avoids iCloud / network-filesystem write timeouts: openpyxl flushes a
@@ -2514,23 +2486,26 @@ def _build_excel(
     # rename delivers it to the iCloud-synced destination.
     import shutil as _shutil
     import tempfile as _tempfile
+
     _tmp_fd, _tmp_path_str = _tempfile.mkstemp(suffix=".xlsx", dir="/tmp")
-    import os as _os; _os.close(_tmp_fd)
+    import os as _os
+
+    _os.close(_tmp_fd)
     _excel_path = Path(_tmp_path_str)
 
     try:
         with pd.ExcelWriter(_excel_path, engine="openpyxl") as writer:
             sheets: list[tuple[str, pd.DataFrame]] = [
-                ("Overall Rankings",      ranked_all),
-                ("Pareto Front",          pareto_front),
-                ("Top Candidates",        top_candidates),
+                ("Overall Rankings", ranked_all),
+                ("Pareto Front", pareto_front),
+                ("Top Candidates", top_candidates),
                 ("Experimental Shortlist", shortlist),
-                ("Candidate Rankings",    cand_df),
+                ("Candidate Rankings", cand_df),
                 ("Supplementary Metrics", supp_df),
-                ("Temperature Data",      temp_data),
-                ("System Summary",        sys_sum),
-                ("Methodology",           method_df),
-                ("Zero-Stability",        zero_strict),
+                ("Temperature Data", temp_data),
+                ("System Summary", sys_sum),
+                ("Methodology", method_df),
+                ("Zero-Stability", zero_strict),
                 ("Excluded Compositions", incompl_df),
             ]
             for sheet_name, df in sheets:
@@ -2560,6 +2535,7 @@ def _build_excel(
 
 # ── Plots ─────────────────────────────────────────────────────────────────────
 
+
 def _plot_2d_static(metrics: pd.DataFrame, plot_dir: Path) -> None:
     """Save the primary 2D Pareto scatter as PNG and PDF.
 
@@ -2573,13 +2549,14 @@ def _plot_2d_static(metrics: pd.DataFrame, plot_dir: Path) -> None:
         metrics: DataFrame with Pareto rank and objective columns.
         plot_dir: Output directory.
     """
-    import matplotlib
-    matplotlib.use("Agg")
+    import matplotlib  # noqa: ICN001
+
+    matplotlib.use("Agg")  # noqa: ICN001
     import matplotlib.pyplot as plt
 
-    ranked = metrics.dropna(
-        subset=["pareto_rank", "mean_dG_hull", "strict_frac", "unique_frac"]
-    ).sort_values(_SECONDARY_SORT, ascending=_SECONDARY_ASC)
+    ranked = metrics.dropna(subset=["pareto_rank", "mean_dG_hull", "strict_frac", "unique_frac"]).sort_values(
+        _SECONDARY_SORT, ascending=_SECONDARY_ASC
+    )
     if ranked.empty:
         print("No valid data for 2D static plot; skipping.")
         return
@@ -2605,9 +2582,12 @@ def _plot_2d_static(metrics: pd.DataFrame, plot_dir: Path) -> None:
     ax.scatter(
         front["strict_frac"],
         front["mean_dG_hull"],
-        s=80, c="none",
-        edgecolors="crimson", linewidths=1.6,
-        zorder=6, label="Primary Pareto front (rank 1)",
+        s=80,
+        c="none",
+        edgecolors="crimson",
+        linewidths=1.6,
+        zorder=6,
+        label="Primary Pareto front (rank 1)",
     )
 
     label_top = ranked.head(15)
@@ -2615,8 +2595,11 @@ def _plot_2d_static(metrics: pd.DataFrame, plot_dir: Path) -> None:
         ax.annotate(
             row["system"],
             xy=(row["strict_frac"], row["mean_dG_hull"]),
-            xytext=(5, 3), textcoords="offset points",
-            fontsize=6.5, color="#222222", alpha=0.85,
+            xytext=(5, 3),
+            textcoords="offset points",
+            fontsize=6.5,
+            color="#222222",
+            alpha=0.85,
             zorder=7,
         )
 
@@ -2652,25 +2635,25 @@ def _plot_interactive_2d(metrics: pd.DataFrame, plot_dir: Path) -> None:
         print("plotly not installed; skipping 2D interactive plot.")
         return
 
-    ranked = metrics.dropna(
-        subset=["pareto_rank", "mean_dG_hull", "strict_frac", "unique_frac"]
-    ).copy().sort_values(_SECONDARY_SORT, ascending=_SECONDARY_ASC)
+    ranked = (
+        metrics.dropna(subset=["pareto_rank", "mean_dG_hull", "strict_frac", "unique_frac"])
+        .copy()
+        .sort_values(_SECONDARY_SORT, ascending=_SECONDARY_ASC)
+    )
     if ranked.empty:
         return
 
     def _hover(row: pd.Series) -> str:
-        metals  = str(row.get("metals", ""))
+        metals = str(row.get("metals", ""))
         x_parts = [
-            f"  x_{m}={row[f'x_{m}']:.3f}"
-            for m in metals.split(",")
-            if f"x_{m}" in row.index and pd.notna(row.get(f"x_{m}"))
+            f"  x_{m}={row[f'x_{m}']:.3f}" for m in metals.split(",") if f"x_{m}" in row.index and pd.notna(row.get(f"x_{m}"))
         ]
-        fracs   = "<br>".join(x_parts) if x_parts else ""
-        t_span  = row.get("strict_T_span", float("nan"))
-        p_rank  = int(row["pareto_rank"])
-        a_rank  = int(row["pareto_rank_alt"])  if pd.notna(row.get("pareto_rank_alt"))  else -1
+        fracs = "<br>".join(x_parts) if x_parts else ""
+        t_span = row.get("strict_T_span", float("nan"))
+        p_rank = int(row["pareto_rank"])
+        a_rank = int(row["pareto_rank_alt"]) if pd.notna(row.get("pareto_rank_alt")) else -1
         t3_rank = int(row["pareto_rank_3obj"]) if pd.notna(row.get("pareto_rank_3obj")) else -1
-        flag    = str(row.get("strict_unique_flag", ""))
+        flag = str(row.get("strict_unique_flag", ""))
         return (
             f"<b>{row['system']}</b><br>"
             f"{row.get('comp_label', row['composition'])}<br>"
@@ -2690,63 +2673,69 @@ def _plot_interactive_2d(metrics: pd.DataFrame, plot_dir: Path) -> None:
     hover_text = [_hover(r) for _, r in ranked.iterrows()]
 
     fig = go.Figure()
-    fig.add_trace(go.Scatter(
-        x=ranked["strict_frac"].tolist(),
-        y=ranked["mean_dG_hull"].tolist(),
-        mode="markers",
-        marker={
-            "color":     ranked["unique_frac"].tolist(),
-            "colorscale": "Plasma",
-            "cmin": 0, "cmax": 1,
-            "size": 6,
-            "opacity": 0.7,
-            "colorbar": {"title": "unique_frac"},
-        },
-        text=hover_text,
-        hoverinfo="text",
-        name="All compositions",
-    ))
+    fig.add_trace(
+        go.Scatter(
+            x=ranked["strict_frac"].tolist(),
+            y=ranked["mean_dG_hull"].tolist(),
+            mode="markers",
+            marker={
+                "color": ranked["unique_frac"].tolist(),
+                "colorscale": "Plasma",
+                "cmin": 0,
+                "cmax": 1,
+                "size": 6,
+                "opacity": 0.7,
+                "colorbar": {"title": "unique_frac"},
+            },
+            text=hover_text,
+            hoverinfo="text",
+            name="All compositions",
+        )
+    )
 
     # Frontier overlays.
-    front_p  = ranked[ranked["pareto_rank"] == 1]
-    front_a  = ranked[ranked["pareto_rank_alt"] == 1]
-    front_3  = ranked[ranked["pareto_rank_3obj"] == 1]
+    front_p = ranked[ranked["pareto_rank"] == 1]
+    front_a = ranked[ranked["pareto_rank_alt"] == 1]
+    front_3 = ranked[ranked["pareto_rank_3obj"] == 1]
 
     def _safe_hover_idx(subset: pd.DataFrame) -> list[str]:
         return [hover_text[ranked.index.get_loc(i)] for i in subset.index]
 
-    fig.add_trace(go.Scatter(
-        x=front_p["strict_frac"].tolist(),
-        y=front_p["mean_dG_hull"].tolist(),
-        mode="markers",
-        marker={"size": 12, "color": "rgba(0,0,0,0)",
-                "line": {"color": "crimson", "width": 2}},
-        text=_safe_hover_idx(front_p),
-        hoverinfo="text",
-        name="Primary front (dG+strict)",
-    ))
-    fig.add_trace(go.Scatter(
-        x=front_a["strict_frac"].tolist(),
-        y=front_a["mean_dG_hull"].tolist(),
-        mode="markers",
-        marker={"size": 12, "color": "rgba(0,0,0,0)",
-                "line": {"color": "royalblue", "width": 2}},
-        text=_safe_hover_idx(front_a),
-        hoverinfo="text",
-        name="Alt front (dG+ss_auc)",
-        visible="legendonly",
-    ))
-    fig.add_trace(go.Scatter(
-        x=front_3["strict_frac"].tolist(),
-        y=front_3["mean_dG_hull"].tolist(),
-        mode="markers",
-        marker={"size": 12, "color": "rgba(0,0,0,0)",
-                "line": {"color": "darkorange", "width": 2}},
-        text=_safe_hover_idx(front_3),
-        hoverinfo="text",
-        name="3-obj front",
-        visible="legendonly",
-    ))
+    fig.add_trace(
+        go.Scatter(
+            x=front_p["strict_frac"].tolist(),
+            y=front_p["mean_dG_hull"].tolist(),
+            mode="markers",
+            marker={"size": 12, "color": "rgba(0,0,0,0)", "line": {"color": "crimson", "width": 2}},
+            text=_safe_hover_idx(front_p),
+            hoverinfo="text",
+            name="Primary front (dG+strict)",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=front_a["strict_frac"].tolist(),
+            y=front_a["mean_dG_hull"].tolist(),
+            mode="markers",
+            marker={"size": 12, "color": "rgba(0,0,0,0)", "line": {"color": "royalblue", "width": 2}},
+            text=_safe_hover_idx(front_a),
+            hoverinfo="text",
+            name="Alt front (dG+ss_auc)",
+            visible="legendonly",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=front_3["strict_frac"].tolist(),
+            y=front_3["mean_dG_hull"].tolist(),
+            mode="markers",
+            marker={"size": 12, "color": "rgba(0,0,0,0)", "line": {"color": "darkorange", "width": 2}},
+            text=_safe_hover_idx(front_3),
+            hoverinfo="text",
+            name="3-obj front",
+            visible="legendonly",
+        )
+    )
 
     fig.update_layout(
         title="AlB₂ diboride stability — 2D Pareto (strict_frac vs mean_dG_hull)",
@@ -2777,18 +2766,16 @@ def _plot_interactive_3d(metrics: pd.DataFrame, plot_dir: Path) -> None:
         print("plotly not installed; skipping 3D interactive plot.")
         return
 
-    ranked = metrics.dropna(
-        subset=["pareto_rank", "mean_dG_hull", "ss_auc", "strict_frac"]
-    ).copy().sort_values("pareto_rank")
+    ranked = metrics.dropna(subset=["pareto_rank", "mean_dG_hull", "ss_auc", "strict_frac"]).copy().sort_values("pareto_rank")
     if ranked.empty:
         return
 
     front = ranked[ranked["pareto_rank"] == 1]
-    rest  = ranked[ranked["pareto_rank"] != 1]
+    rest = ranked[ranked["pareto_rank"] != 1]
 
     def _hover3(row: pd.Series) -> str:
-        p_rank  = int(row["pareto_rank"])
-        a_rank  = int(row["pareto_rank_alt"])  if pd.notna(row.get("pareto_rank_alt"))  else -1
+        p_rank = int(row["pareto_rank"])
+        a_rank = int(row["pareto_rank_alt"]) if pd.notna(row.get("pareto_rank_alt")) else -1
         t3_rank = int(row["pareto_rank_3obj"]) if pd.notna(row.get("pareto_rank_3obj")) else -1
         return (
             f"<b>{row['system']}</b><br>"
@@ -2801,28 +2788,37 @@ def _plot_interactive_3d(metrics: pd.DataFrame, plot_dir: Path) -> None:
         )
 
     fig = go.Figure()
-    fig.add_trace(go.Scatter3d(
-        x=rest["strict_frac"].tolist(),
-        y=rest["mean_dG_hull"].tolist(),
-        z=rest["ss_auc"].tolist(),
-        mode="markers",
-        marker={"size": 3, "color": rest["strict_frac"].tolist(),
-                "colorscale": "Viridis", "opacity": 0.4, "cmin": 0, "cmax": 1},
-        text=[_hover3(r) for _, r in rest.iterrows()],
-        hoverinfo="text",
-        name="All",
-    ))
-    fig.add_trace(go.Scatter3d(
-        x=front["strict_frac"].tolist(),
-        y=front["mean_dG_hull"].tolist(),
-        z=front["ss_auc"].tolist(),
-        mode="markers",
-        marker={"size": 7, "color": "crimson", "opacity": 0.9,
-                "line": {"color": "white", "width": 1}},
-        text=[_hover3(r) for _, r in front.iterrows()],
-        hoverinfo="text",
-        name="Primary Pareto front",
-    ))
+    fig.add_trace(
+        go.Scatter3d(
+            x=rest["strict_frac"].tolist(),
+            y=rest["mean_dG_hull"].tolist(),
+            z=rest["ss_auc"].tolist(),
+            mode="markers",
+            marker={
+                "size": 3,
+                "color": rest["strict_frac"].tolist(),
+                "colorscale": "Viridis",
+                "opacity": 0.4,
+                "cmin": 0,
+                "cmax": 1,
+            },
+            text=[_hover3(r) for _, r in rest.iterrows()],
+            hoverinfo="text",
+            name="All",
+        )
+    )
+    fig.add_trace(
+        go.Scatter3d(
+            x=front["strict_frac"].tolist(),
+            y=front["mean_dG_hull"].tolist(),
+            z=front["ss_auc"].tolist(),
+            mode="markers",
+            marker={"size": 7, "color": "crimson", "opacity": 0.9, "line": {"color": "white", "width": 1}},
+            text=[_hover3(r) for _, r in front.iterrows()],
+            hoverinfo="text",
+            name="Primary Pareto front",
+        )
+    )
     fig.update_layout(
         title="AlB₂ diboride — 3-objective Pareto space (strict_frac, dG_hull, ss_auc)",
         scene={
@@ -2864,18 +2860,17 @@ def _pad_with_nan_gaps(grp: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
         Padded DataFrame with NaN rows inserted at missing T steps.
     """
     observed = set(grp["T"].tolist())
-    missing  = sorted(_EXPECTED_T_SET - observed)
+    missing = sorted(_EXPECTED_T_SET - observed)
     if not missing:
         return grp
-    gap_rows = [{
-        **{c: float("nan") for c in cols},
-        "T": t,
-    } for t in missing]
-    return (
-        pd.concat([grp, pd.DataFrame(gap_rows)], ignore_index=True)
-        .sort_values("T")
-        .reset_index(drop=True)
-    )
+    gap_rows = [
+        {
+            **{c: float("nan") for c in cols},
+            "T": t,
+        }
+        for t in missing
+    ]
+    return pd.concat([grp, pd.DataFrame(gap_rows)], ignore_index=True).sort_values("T").reset_index(drop=True)
 
 
 def _plot_temperature_stability(
@@ -2906,57 +2901,41 @@ def _plot_temperature_stability(
         interp_rows: Optional DataFrame of interpolated rows from
             ``_compute_pareto_metrics``.  Plotted with dashed style.
     """
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib as _mpl
-    import matplotlib.pyplot as plt
-    get_cmap = (
-        _mpl.colormaps.get_cmap
-        if hasattr(_mpl.colormaps, "get_cmap")
-        else _mpl.cm.get_cmap
-    )
+    import matplotlib  # noqa: ICN001
 
-    top = (
-        metrics.dropna(subset=["pareto_rank"])
-        .sort_values(_SECONDARY_SORT, ascending=_SECONDARY_ASC)
-        .head(top_n)
-    )
+    matplotlib.use("Agg")  # noqa: ICN001
+    import matplotlib as _mpl  # noqa: ICN001
+    import matplotlib.pyplot as plt
+
+    get_cmap = _mpl.colormaps.get_cmap if hasattr(_mpl.colormaps, "get_cmap") else _mpl.cm.get_cmap
+
+    top = metrics.dropna(subset=["pareto_rank"]).sort_values(_SECONDARY_SORT, ascending=_SECONDARY_ASC).head(top_n)
     if top.empty:
         return
 
     top_keys = top[["system", "composition"]].assign(_k=True)
-    raw_top  = (
-        raw.merge(top_keys, on=["system", "composition"], how="inner")
-        .drop(columns=["_k"])
-    )
+    raw_top = raw.merge(top_keys, on=["system", "composition"], how="inner").drop(columns=["_k"])
 
     # Build a lookup of interpolated rows per (system, composition) for overlay.
-    _plot_cols = ["T", "ss_fraction", "dG_above_hull",
-                  "is_single_phase_strict", "is_unique_homogeneous"]
+    _plot_cols = ["T", "ss_fraction", "dG_above_hull", "is_single_phase_strict", "is_unique_homogeneous"]
     interp_lookup: dict[tuple[str, str], pd.DataFrame] = {}
     if interp_rows is not None and not interp_rows.empty:
         for (sys_, comp_), ig in interp_rows.groupby(["system", "composition"], sort=False):
             interp_lookup[(str(sys_), str(comp_))] = ig.sort_values("T")
 
     n_show = min(n, len(top))
-    cmap   = get_cmap("tab10")
+    cmap = get_cmap("tab10")
     colors = [cmap(i % 10) for i in range(n_show)]
 
     fig, axes = plt.subplots(4, 1, figsize=(11, 12), sharex=True)
     ax_ss, ax_dg, ax_st, ax_un = axes
 
     for ci, (_, row) in enumerate(list(top.iterrows())[:n_show]):
-        grp = raw_top[
-            (raw_top["system"] == row["system"]) &
-            (raw_top["composition"] == row["composition"])
-        ].sort_values("T")
+        grp = raw_top[(raw_top["system"] == row["system"]) & (raw_top["composition"] == row["composition"])].sort_values("T")
         if grp.empty:
             continue
         is_interp = bool(row.get("interpolated", False))
-        label = (
-            f"{row['system']} [{int(row['pareto_rank'])}]"
-            + (" [i]" if is_interp else "")
-        )
+        label = f"{row['system']} [{int(row['pareto_rank'])}]" + (" [i]" if is_interp else "")
         col = colors[ci]
 
         # Insert NaN at entirely absent T steps so the line shows a visible gap.
@@ -2964,25 +2943,19 @@ def _plot_temperature_stability(
         t = grp_padded["T"].to_numpy(dtype=float)
 
         # Continuous series: NaN → gap (not 0).
-        ax_ss.plot(t, grp_padded["ss_fraction"].to_numpy(dtype=float),
-                   color=col, lw=1.3, label=label)
-        ax_dg.plot(t, grp_padded["dG_above_hull"].to_numpy(dtype=float),
-                   color=col, lw=1.3)
+        ax_ss.plot(t, grp_padded["ss_fraction"].to_numpy(dtype=float), color=col, lw=1.3, label=label)
+        ax_dg.plot(t, grp_padded["dG_above_hull"].to_numpy(dtype=float), color=col, lw=1.3)
         # Boolean flags: NaN → gap (not False).
-        ax_st.plot(t, _bool_to_float_nan(grp_padded["is_single_phase_strict"]),
-                   color=col, lw=1.3)
-        ax_un.plot(t, _bool_to_float_nan(grp_padded["is_unique_homogeneous"]),
-                   color=col, lw=1.3)
+        ax_st.plot(t, _bool_to_float_nan(grp_padded["is_single_phase_strict"]), color=col, lw=1.3)
+        ax_un.plot(t, _bool_to_float_nan(grp_padded["is_unique_homogeneous"]), color=col, lw=1.3)
 
         # Overlay interpolated data points with dashed markers.
         key = (str(row["system"]), str(row["composition"]))
         if key in interp_lookup:
             ig = interp_lookup[key]
             t_i = ig["T"].to_numpy(dtype=float)
-            ax_ss.plot(t_i, ig["ss_fraction"].to_numpy(dtype=float),
-                       color=col, lw=0, marker="x", ms=5, alpha=0.7)
-            ax_dg.plot(t_i, ig["dG_above_hull"].to_numpy(dtype=float),
-                       color=col, lw=0, marker="x", ms=5, alpha=0.7)
+            ax_ss.plot(t_i, ig["ss_fraction"].to_numpy(dtype=float), color=col, lw=0, marker="x", ms=5, alpha=0.7)
+            ax_dg.plot(t_i, ig["dG_above_hull"].to_numpy(dtype=float), color=col, lw=0, marker="x", ms=5, alpha=0.7)
 
     ax_ss.axhline(0.95, color="gray", ls="--", lw=0.8, label="ss_threshold=0.95")
     ax_ss.set_ylabel("ss_fraction")
@@ -2995,19 +2968,17 @@ def _plot_temperature_stability(
 
     ax_st.set_ylabel("is_single_phase_strict")
     ax_st.set_ylim(-0.05, 1.15)
-    ax_st.text(0.01, 1.08, "gap = unconfirmed / interpolated T step",
-               transform=ax_st.transAxes, fontsize=6.5, color="gray")
+    ax_st.text(0.01, 1.08, "gap = unconfirmed / interpolated T step", transform=ax_st.transAxes, fontsize=6.5, color="gray")
 
     ax_un.set_ylabel("is_unique_homogeneous")
     ax_un.set_ylim(-0.05, 1.15)
     ax_un.set_xlabel("Temperature (K)")
-    ax_un.text(0.01, 1.08, "gap = unconfirmed / interpolated T step",
-               transform=ax_un.transAxes, fontsize=6.5, color="gray")
+    ax_un.text(0.01, 1.08, "gap = unconfirmed / interpolated T step", transform=ax_un.transAxes, fontsize=6.5, color="gray")
 
     fig.suptitle(
-        f"Temperature stability profiles — top AlB₂ diboride compositions  "
-        f"([i] = interpolated)  [{_T_RANGE_LABEL}]",
-        fontsize=12, y=0.999,
+        f"Temperature stability profiles — top AlB₂ diboride compositions  ([i] = interpolated)  [{_T_RANGE_LABEL}]",
+        fontsize=12,
+        y=0.999,
     )
     plt.tight_layout()
 
@@ -3022,10 +2993,7 @@ def _plot_temperature_stability(
     prof_dir.mkdir(parents=True, exist_ok=True)
 
     for _, row in top.iterrows():
-        grp = raw_top[
-            (raw_top["system"] == row["system"]) &
-            (raw_top["composition"] == row["composition"])
-        ].sort_values("T")
+        grp = raw_top[(raw_top["system"] == row["system"]) & (raw_top["composition"] == row["composition"])].sort_values("T")
         if grp.empty:
             continue
 
@@ -3034,56 +3002,61 @@ def _plot_temperature_stability(
 
         # Insert NaN at entirely absent T steps.
         grp_padded2 = _pad_with_nan_gaps(
-            grp, ["ss_fraction", "dG_above_hull",
-                  "is_parent_structure_retained",
-                  "is_single_phase_strict", "is_unique_homogeneous"]
+            grp,
+            ["ss_fraction", "dG_above_hull", "is_parent_structure_retained", "is_single_phase_strict", "is_unique_homogeneous"],
         )
         t = grp_padded2["T"].to_numpy(dtype=float)
 
         # Continuous: NaN → gap.
-        ax2s[0].plot(t, grp_padded2["ss_fraction"].to_numpy(dtype=float),
-                     color="steelblue", lw=1.5, label="calculated")
+        ax2s[0].plot(t, grp_padded2["ss_fraction"].to_numpy(dtype=float), color="steelblue", lw=1.5, label="calculated")
         ax2s[0].axhline(0.95, color="gray", ls="--", lw=0.8, label="ss_threshold=0.95")
         # Overlay interpolated data with dashed markers.
         key2 = (str(row["system"]), str(row["composition"]))
         if key2 in interp_lookup:
             ig2 = interp_lookup[key2]
             t_i2 = ig2["T"].to_numpy(dtype=float)
-            ax2s[0].plot(t_i2, ig2["ss_fraction"].to_numpy(dtype=float),
-                         color="steelblue", lw=0, marker="x", ms=6,
-                         alpha=0.8, label="interpolated")
+            ax2s[0].plot(
+                t_i2,
+                ig2["ss_fraction"].to_numpy(dtype=float),
+                color="steelblue",
+                lw=0,
+                marker="x",
+                ms=6,
+                alpha=0.8,
+                label="interpolated",
+            )
         ax2s[0].set_ylabel("ss_fraction")
         ax2s[0].set_ylim(-0.05, 1.05)
         ax2s[0].legend(fontsize=8)
 
-        ax2s[1].plot(t, grp_padded2["dG_above_hull"].to_numpy(dtype=float),
-                     color="darkorange", lw=1.5, label="calculated")
+        ax2s[1].plot(t, grp_padded2["dG_above_hull"].to_numpy(dtype=float), color="darkorange", lw=1.5, label="calculated")
         if key2 in interp_lookup:
             ig2 = interp_lookup[key2]
-            ax2s[1].plot(ig2["T"].to_numpy(dtype=float),
-                         ig2["dG_above_hull"].to_numpy(dtype=float),
-                         color="darkorange", lw=0, marker="x", ms=6,
-                         alpha=0.8, label="interpolated")
+            ax2s[1].plot(
+                ig2["T"].to_numpy(dtype=float),
+                ig2["dG_above_hull"].to_numpy(dtype=float),
+                color="darkorange",
+                lw=0,
+                marker="x",
+                ms=6,
+                alpha=0.8,
+                label="interpolated",
+            )
         ax2s[1].axhline(0.001, color="gray", ls="--", lw=0.8, label="dG_hull_tol=1 meV")
         ax2s[1].set_ylabel("ΔG above hull (eV)")
         ax2s[1].legend(fontsize=8)
 
         # Boolean flags: NaN → gap (unconfirmed steps are not shown as 0).
         retained = _bool_to_float_nan(grp_padded2["is_parent_structure_retained"])
-        strict   = _bool_to_float_nan(grp_padded2["is_single_phase_strict"])
-        unique   = _bool_to_float_nan(grp_padded2["is_unique_homogeneous"])
-        ax2s[2].fill_between(t, np.where(np.isnan(retained), 0, retained),
-                             alpha=0.25, color="steelblue",  label="retained")
-        ax2s[2].fill_between(t, np.where(np.isnan(strict),   0, strict),
-                             alpha=0.40, color="darkorange", label="strict")
-        ax2s[2].fill_between(t, np.where(np.isnan(unique),   0, unique),
-                             alpha=0.55, color="crimson",    label="unique")
+        strict = _bool_to_float_nan(grp_padded2["is_single_phase_strict"])
+        unique = _bool_to_float_nan(grp_padded2["is_unique_homogeneous"])
+        ax2s[2].fill_between(t, np.where(np.isnan(retained), 0, retained), alpha=0.25, color="steelblue", label="retained")
+        ax2s[2].fill_between(t, np.where(np.isnan(strict), 0, strict), alpha=0.40, color="darkorange", label="strict")
+        ax2s[2].fill_between(t, np.where(np.isnan(unique), 0, unique), alpha=0.55, color="crimson", label="unique")
         # Overlay NaN regions as hatched grey to mark unconfirmed steps.
         nan_mask_strict = np.isnan(strict)
         if nan_mask_strict.any():
-            ax2s[2].fill_between(t, np.where(nan_mask_strict, 1, 0),
-                                 alpha=0.15, color="gray", hatch="//",
-                                 label="unconfirmed")
+            ax2s[2].fill_between(t, np.where(nan_mask_strict, 1, 0), alpha=0.15, color="gray", hatch="//", label="unconfirmed")
         ax2s[2].set_ylabel("Stability flag")
         ax2s[2].set_xlabel("Temperature (K)")
         ax2s[2].set_ylim(-0.05, 1.15)
@@ -3091,9 +3064,9 @@ def _plot_temperature_stability(
 
         interp_note = " [interpolated — provisional stability flags]" if is_interp else ""
         fig2.suptitle(
-            f"{row['system']} — {row.get('comp_label', row['composition'])}"
-            f"  [rank {int(row['pareto_rank'])}]{interp_note}",
-            fontsize=10, y=0.998,
+            f"{row['system']} — {row.get('comp_label', row['composition'])}  [rank {int(row['pareto_rank'])}]{interp_note}",
+            fontsize=10,
+            y=0.998,
         )
         plt.tight_layout()
         safe = f"{row['system']}_{row['composition'].replace(',', '_')}.png"
@@ -3104,6 +3077,7 @@ def _plot_temperature_stability(
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
+
 
 def main() -> None:
     """Run the full Pareto analysis pipeline."""
@@ -3121,13 +3095,8 @@ def main() -> None:
     # Restrict analysis to the configured temperature range.
     if analysis_T_min != _DB_T_MIN or analysis_T_max != _DB_T_MAX:
         n_before = len(raw)
-        raw = raw[
-            raw["T"].between(analysis_T_min, analysis_T_max, inclusive="both")
-        ].copy()
-        print(
-            f"Temperature filter ({_T_RANGE_LABEL}): "
-            f"{n_before:,} → {len(raw):,} rows retained."
-        )
+        raw = raw[raw["T"].between(analysis_T_min, analysis_T_max, inclusive="both")].copy()
+        print(f"Temperature filter ({_T_RANGE_LABEL}): {n_before:,} → {len(raw):,} rows retained.")
 
     metrics, incompl_df, interp_df = _compute_pareto_metrics_fast(raw)
 
@@ -3166,7 +3135,7 @@ def _finish(
     """
     if issues:
         for iss in issues:
-            warnings.warn(iss)
+            warnings.warn(iss)  # noqa: B028
     else:
         print("Validation: all checks passed.")
 
@@ -3204,14 +3173,21 @@ def _finish(
     print(f"  {eps_sens['description']}")
 
     _write_summary_txt(
-        metrics, comparison, issues, out_dir / "analysis_summary.txt",
+        metrics,
+        comparison,
+        issues,
+        out_dir / "analysis_summary.txt",
         sensitivity=sensitivity,
         eps_sensitivity=eps_sens,
         n_incomplete=len(incompl_df),
     )
 
     _build_excel(
-        metrics, raw, summary, comparison, incompl_df,
+        metrics,
+        raw,
+        summary,
+        comparison,
+        incompl_df,
         out_dir / "Synthesizability_Ranking.xlsx",
     )
 
@@ -3221,14 +3197,14 @@ def _finish(
     _plot_temperature_stability(raw, metrics, out_dir, interp_rows=interp_df)
 
     front_n = int((metrics["pareto_rank"] == 1).sum())
-    ranked  = metrics.dropna(subset=["pareto_rank"])
+    ranked = metrics.dropna(subset=["pareto_rank"])
     hc_n = int(
         (
-            (ranked["pareto_rank"] == 1) &
-            (ranked["strict_frac"] == 1.0) &
-            (ranked["unique_frac"] == 1.0) &
-            (ranked["mean_dG_hull"].abs() < 1e-6) &
-            (~ranked["interpolated"].fillna(False))
+            (ranked["pareto_rank"] == 1)
+            & (ranked["strict_frac"] == 1.0)
+            & (ranked["unique_frac"] == 1.0)
+            & (ranked["mean_dG_hull"].abs() < 1e-6)
+            & (~ranked["interpolated"].fillna(False))
         ).sum()
     )
     print(
@@ -3244,8 +3220,8 @@ def _configure_temperature_grid(t_min: float, t_max: float, t_step: float, a_min
     Raises:
         ValueError: If the analysis range lies outside the grid or is not aligned to it.
     """
-    global _DB_T_MIN, _DB_T_MAX, _DB_T_STEP, analysis_T_min, analysis_T_max, t_norm_min, t_norm_max
-    global _EXPECTED_T_GRID, _N_EXPECTED_T, _EXPECTED_T_SET, _T_RANGE_LABEL
+    global _DB_T_MIN, _DB_T_MAX, _DB_T_STEP, analysis_T_min, analysis_T_max, t_norm_min, t_norm_max  # noqa: PLW0603
+    global _EXPECTED_T_GRID, _N_EXPECTED_T, _EXPECTED_T_SET, _T_RANGE_LABEL  # noqa: PLW0603
     if t_step <= 0 or t_max <= t_min:
         raise ValueError(f"Invalid temperature grid: t_min={t_min}, t_max={t_max}, t_step={t_step}")
     if not (t_min <= a_min < a_max <= t_max):

@@ -277,10 +277,7 @@ class BladeStability:
             finally:
                 if writer:
                     writer.close()
-            print(
-                f"{n_rows:,} rows → {out} (streamed; {len(per_system)} systems). "
-                f"Per-system parquets in {self.output_dir}/"
-            )
+            print(f"{n_rows:,} rows → {out} (streamed; {len(per_system)} systems). Per-system parquets in {self.output_dir}/")
             if self.run_pareto:
                 self._run_pareto_from_per_system(per_system)
         return out
@@ -309,9 +306,7 @@ class BladeStability:
             db_dir.mkdir(parents=True, exist_ok=True)
             write_pareto_database(frame, db_dir)
             out_dir = db_dir / folder
-            run_pareto_analysis(
-                db_dir=db_dir, out_dir=out_dir, t_min=self.t_min, t_max=self.t_max, t_step=self.t_step, **opts
-            )
+            run_pareto_analysis(db_dir=db_dir, out_dir=out_dir, t_min=self.t_min, t_max=self.t_max, t_step=self.t_step, **opts)
             out_dirs.append(out_dir)
         return out_dirs
 
@@ -678,9 +673,13 @@ def _stability_worker(
         competitors_subdir = (competitors_subdir,) if competitors_subdir else None
     system_tag = system_dir.name
     out_path = output_dir / f"{system_tag}_stability.parquet"
-    settings_sig = _settings_signature(
-        competitors_subdir, exclude_oxides, mu_o_values, phase_element, phase_stoich, t_values, composition_step, rk_order
-    ) + f"|thr={thresholds.parent_threshold:g},{thresholds.strict_dg_tol:g},{thresholds.min_metal_frac:g},{thresholds.lp_tol:g}"
+    settings_sig = (
+        _settings_signature(
+            competitors_subdir, exclude_oxides, mu_o_values, phase_element, phase_stoich, t_values, composition_step, rk_order
+        )
+        + f"|thr={thresholds.parent_threshold:g},{thresholds.strict_dg_tol:g},{thresholds.min_metal_frac:g},{thresholds.lp_tol:g}"
+        + (f"|2subl={sublattice_mults},{composition_step_2subl},excess={use_tdb_excess}")
+    )
 
     if skip_existing and out_path.exists():
         try:
@@ -707,12 +706,25 @@ def _stability_worker(
             subl_metals_list = [subl_metal_dict[k] for k in subl_letters]
             subl_mults_list = [sublattice_mults[k] for k in subl_letters]
             step = composition_step_2subl if composition_step_2subl is not None else composition_step
-            # Find TDB: search for *.tdb under tdb_root/<system_name>/**/ (ATAT-generated).
+            # Find TDB: try tdb_root/<system_tag>, then tdb_root/<tag-minus-phase_element>,
+            # then system_dir/tdb — handles Comps dirs that omit the phase element suffix.
             tdb_path: Path | None = None
-            if use_tdb_excess and tdb_root is not None and tdb_root.is_dir():
-                candidates = sorted((tdb_root / system_tag).glob("**/*.tdb"))
-                if candidates:
-                    tdb_path = candidates[0]
+            if use_tdb_excess:
+                _no_fixed = (
+                    system_tag[: -len(phase_element)] if phase_element and system_tag.endswith(phase_element) else system_tag
+                )
+                _search: list[Path] = [system_dir / "tdb"]
+                if tdb_root is not None:
+                    _search = [tdb_root / system_tag, tdb_root / _no_fixed, *_search]
+                for _d in _search:
+                    candidates = sorted(_d.glob("*.tdb")) if _d.is_dir() else []
+                    if candidates:
+                        tdb_path = candidates[0]
+                        break
+                if tdb_path is None:
+                    raise FileNotFoundError(
+                        f"use_tdb_excess=true but no TDB found for {system_tag} in {[str(d) for d in _search]}"
+                    )
             phase_data = build_phase_data(
                 blade_dir,
                 metals,
@@ -829,6 +841,7 @@ def _system_in_pool(system_name: str, allowed: set[str]) -> bool:
     yields ``{"Cr", "Hf", "B"}``.
     """
     import re as _re
+
     # Sort allowed by length descending so two-char symbols match before one-char
     pat = _re.compile("|".join(sorted(allowed, key=len, reverse=True)))
     matched = set(pat.findall(system_name))
@@ -853,8 +866,4 @@ def _count_valid_sqs(blade_dir: Path) -> int:
     Returns:
         Number of valid structure subdirectories.
     """
-    return sum(
-        1
-        for d in blade_dir.iterdir()
-        if d.is_dir() and (d / "energy").exists() and (d / "CONTCAR").exists()
-    )
+    return sum(1 for d in blade_dir.iterdir() if d.is_dir() and (d / "energy").exists() and (d / "CONTCAR").exists())

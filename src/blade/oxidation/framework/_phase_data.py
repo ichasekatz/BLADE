@@ -114,8 +114,13 @@ def _load_nd(
     # 2-sublattice CEF path: auto-detected from "endmember" pair rows.
     if "pair" in rk.columns and (rk["pair"] == "endmember").any():
         return _load_nd_2subl(
-            pt, rk, metals, phase_label, y_step,
-            phase_element, phase_element_stoichiometry,
+            pt,
+            rk,
+            metals,
+            phase_label,
+            y_step,
+            phase_element,
+            phase_element_stoichiometry,
         )
 
     # Fixed phases
@@ -255,10 +260,7 @@ def _product_simplex_grid_2subl(
 ) -> tuple[np.ndarray, list[np.ndarray]]:
     """Cartesian product of per-sublattice simplex grids, multiplicity-weighted."""
     total = sum(subl_mults)
-    grids = [
-        simplex_grid_nd(len(metals), y_step) if len(metals) >= 2 else np.ones((1, 1), dtype=float)
-        for metals in subl_metals
-    ]
+    grids = [simplex_grid_nd(len(metals), y_step) if len(metals) >= 2 else np.ones((1, 1), dtype=float) for metals in subl_metals]
     rows = []
     for pts in _iterproduct(*grids):
         row = np.concatenate([pts[i] * subl_mults[i] / total for i in range(len(subl_metals))])
@@ -354,9 +356,7 @@ def _load_nd_2subl(
     fids = pt["phase_id"].astype(str).values
     fmetal = np.column_stack([pt[m].astype(float).values for m in metals])
     fphase_element = (
-        pt[phase_element].astype(float).values
-        if phase_element and phase_element in pt.columns
-        else np.zeros(len(pt))
+        pt[phase_element].astype(float).values if phase_element and phase_element in pt.columns else np.zeros(len(pt))
     )
     fO = pt["O"].astype(float).values
     fatoms = fmetal.sum(axis=1) + fphase_element + fO
@@ -382,10 +382,7 @@ def _load_nd_2subl(
 
     # Phase IDs for grid points
     phase_ids_grid = np.array(
-        [
-            phase_label + "_" + "_".join(f"{metals[k]}={y_overall[r, k]:.4f}" for k in range(n - 1))
-            for r in range(n_pts)
-        ]
+        [phase_label + "_" + "_".join(f"{metals[k]}={y_overall[r, k]:.4f}" for k in range(n - 1)) for r in range(n_pts)]
     )
     phase_ids = np.concatenate([fids, phase_ids_grid])
     phase_kinds = np.concatenate([np.full(n_fixed, "fixed"), np.full(n_pts, "phase")])
@@ -397,7 +394,7 @@ def _load_nd_2subl(
     suffix = phase_label[len("".join(metals)) :] if phase_label.startswith("".join(metals)) else ""
 
     # h_endpoints stub — not meaningful for 2-subl but kept for key compatibility
-    h_ep = h_ref.ravel()[: n] if h_ref.size >= n else np.zeros(n)
+    h_ep = h_ref.ravel()[:n] if h_ref.size >= n else np.zeros(n)
 
     return {
         "phase_ids": phase_ids,
