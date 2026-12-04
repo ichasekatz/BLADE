@@ -1069,12 +1069,17 @@ def _plot_2d_phase_map(
     n_pts = 21
     y_vals = np.linspace(0.02, 0.98, n_pts)
     stable_phases = np.full((n_pts, n_pts), "", dtype=object)
+    _n_errors = 0
 
     for i, y_a in enumerate(y_vals):
         x_ma0 = float(y_a * mult_a / total_mult)
+        x_ma1 = float((1.0 - y_a) * mult_a / total_mult)
         x_mb0_arr = y_vals * mult_b / total_mult  # shape (n_pts,) — vectorise over y_b
 
+        # pycalphad needs N-1 independent mole-fraction conditions for N components.
+        # 5 components (m_a0, m_a1, m_b0, m_b1, fixed): set 4; m_b1 inferred as remainder.
         conds: dict = {v.N: 1, v.P: pressure, v.T: ref_T, v.X(m_a0.upper()): x_ma0}
+        conds[v.X(m_a1.upper())] = x_ma1
         conds[v.X(m_b0.upper())] = x_mb0_arr
         for el, frac in fixed_sp_fracs.items():
             conds[v.X(el.upper())] = frac
@@ -1097,8 +1102,14 @@ def _plot_2d_phase_map(
                     stable_phases[j, i] = ph if ph else "?"
                 else:
                     stable_phases[j, i] = "?"
-        except Exception:
+        except Exception as _exc:
             stable_phases[:, i] = "?"
+            _n_errors += 1
+            if _n_errors <= 3:
+                print(f"  2D map equilibrium error (y_a={y_a:.2f}): {_exc}")
+
+    if _n_errors > 0:
+        print(f"  2D map: {_n_errors}/{n_pts} columns failed equilibrium")
 
     unique_phases = sorted({p for p in stable_phases.ravel() if p and p != "?"})
     try:
@@ -1224,7 +1235,7 @@ def _process_single_tdb(tdb_path: Path) -> None:
                         _sec_fixed.get(_name.title(), 0.0)
                         + _ratios[_si] / _total / len(_occ)
                     )
-            sections_to_plot.append((_best_subl_metals[_primary_si], _sec_fixed, ""))
+            sections_to_plot.append((_best_subl_metals[_primary_si], _sec_fixed, _subl_letter.get(_primary_si, str(_primary_si))))
 
         print(
             f"  Multi-sublattice: {len(sections_to_plot)} section(s) "
