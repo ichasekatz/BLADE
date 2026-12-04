@@ -48,7 +48,7 @@ def _scan_sqs_dirs_contcar(
                 "phase_id": d.name,
                 **{y_cols[k]: fracs[k] for k in range(n)},
                 "energy_eV_per_formula": e_total / n_fu,
-                "_subl_fracs": parse_subl_fracs(d.name[d.name.find("sqs_lev="):] if "sqs_lev=" in d.name else d.name),
+                "_subl_fracs": parse_subl_fracs(d.name[d.name.find("sqs_lev=") :] if "sqs_lev=" in d.name else d.name),
                 "_contcar_counts": counts,
             }
         )
@@ -72,15 +72,9 @@ def _cross_endpoint_energies_2subl(
     h_ref = np.full((n_a, n_b), np.nan)
     for i, m_a in enumerate(subl_metals[0]):
         for j, m_b in enumerate(subl_metals[1]):
-            matches = [
-                r["energy_eV_per_formula"]
-                for r in rows
-                if _is_cross_endpoint(r["_subl_fracs"], m_a, m_b, subl_metals)
-            ]
+            matches = [r["energy_eV_per_formula"] for r in rows if _is_cross_endpoint(r["_subl_fracs"], m_a, m_b, subl_metals)]
             if not matches:
-                raise MissingEndpointError(
-                    f"Missing cross-endpoint ({m_a}, {m_b}) in {lattice_dir}"
-                )
+                raise MissingEndpointError(f"Missing cross-endpoint ({m_a}, {m_b}) in {lattice_dir}")
             h_ref[i, j] = matches[0]
     return h_ref
 
@@ -531,7 +525,7 @@ def detect_metals(lattice_dir: Path, phase_element: str = "B") -> list[str]:
     for d in sorted(lattice_dir.iterdir()):
         if not d.is_dir() or "sqs_lev=" not in d.name:  # may carry a "<formula>_" prefix
             continue
-        for letter, sym in re.findall(r"([a-z])_([A-Z][a-z]?)=", d.name[d.name.index("sqs_lev="):]):
+        for letter, sym in re.findall(r"([a-z])_([A-Z][a-z]?)=", d.name[d.name.index("sqs_lev=") :]):
             if sym in _fixed:
                 continue
             if sym not in seen:

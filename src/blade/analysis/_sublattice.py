@@ -78,10 +78,7 @@ def product_simplex_grid(
             or any sublattice is empty.
     """
     if len(subl_metals) != len(subl_mults):
-        raise ValueError(
-            f"subl_metals and subl_mults must have the same length, "
-            f"got {len(subl_metals)} vs {len(subl_mults)}"
-        )
+        raise ValueError(f"subl_metals and subl_mults must have the same length, got {len(subl_metals)} vs {len(subl_mults)}")
     for i, metals in enumerate(subl_metals):
         if not metals:
             raise ValueError(f"sublattice {i} has no metals")
@@ -91,8 +88,7 @@ def product_simplex_grid(
     total_mult = sum(subl_mults)
     # simplex_grid_nd requires n >= 2; a single-element sublattice is a trivial 1×1 grid.
     subl_grids = [
-        simplex_grid_nd(len(metals), y_step) if len(metals) >= 2 else np.ones((1, 1), dtype=float)
-        for metals in subl_metals
+        simplex_grid_nd(len(metals), y_step) if len(metals) >= 2 else np.ones((1, 1), dtype=float) for metals in subl_metals
     ]
 
     # Build product: all combinations of one point from each sublattice simplex.
@@ -150,7 +146,7 @@ def detect_sublattice_metals(
         # parse from "sqs_lev=" on to keep the formula prefix out of the parse.
         if not d.is_dir() or "sqs_lev=" not in d.name:
             continue
-        fracs = parse_subl_fracs(d.name[d.name.index("sqs_lev="):])
+        fracs = parse_subl_fracs(d.name[d.name.index("sqs_lev=") :])
         for letter, el_map in fracs.items():
             for sym in el_map:
                 if sym in _fixed:

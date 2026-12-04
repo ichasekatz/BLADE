@@ -182,7 +182,7 @@ class SystemConfig:
     @staticmethod
     def _detect_metals_from_dirs(blade_dir: Path, excluded_elements=None) -> list:
         """Parse a_X=N tokens from blade/ subdir names → sorted metal list."""
-        pattern = re.compile(r"[a-z]_([A-Za-z]{1,3})=[0-9.]+")
+        pattern = re.compile(r"[a-z]_([A-Z][a-z]?)=[0-9.]+")
         metals: set = set()
         excluded = {str(e).upper() for e in (excluded_elements or set())}
         for d in blade_dir.iterdir():
@@ -245,8 +245,7 @@ def _prepare_tables_2subl(data_root: Path, cfg: SystemConfig, rk_order: int = 3)
     subl_metals = [sorted(subl_metals_dict.get(letter, [])) for letter in subl_letters]
     if any(len(m) == 0 for m in subl_metals):
         raise RuntimeError(
-            f"Could not detect metals for all sublattices {subl_letters} in {blade_dir}. "
-            f"Detected: {subl_metals_dict}"
+            f"Could not detect metals for all sublattices {subl_letters} in {blade_dir}. Detected: {subl_metals_dict}"
         )
 
     metals = [m for sub in subl_metals for m in sub]
@@ -299,10 +298,17 @@ def _prepare_tables_2subl(data_root: Path, cfg: SystemConfig, rk_order: int = 3)
     y_cols = [f"y_{m}_metal_site" for m in metals]
     all_rows.sort(key=lambda r: [r[c] for c in y_cols])
 
-    phase_grid_keys = ["phase_id"] + y_cols + [
-        "energy_eV_per_formula", "energy_eV_per_atom",
-        "source_total_energy_eV", "source_total_atoms", "source_formula_units",
-    ]
+    phase_grid_keys = (
+        ["phase_id"]
+        + y_cols
+        + [
+            "energy_eV_per_formula",
+            "energy_eV_per_atom",
+            "source_total_energy_eV",
+            "source_total_atoms",
+            "source_formula_units",
+        ]
+    )
     _write_csv(cfg.phase_grid_file, phase_grid_keys, all_rows)
     print(f"  Wrote {cfg.phase_grid_file}  ({len(all_rows)} structures)")
 
@@ -350,7 +356,9 @@ def _prepare_tables_2subl(data_root: Path, cfg: SystemConfig, rk_order: int = 3)
                     "pair": "endmember",
                     "term": f"{m_a}_{m_b}",
                     "value_eV_per_formula": float(h_ref[i, j]),
-                    "value_eV_per_atom": float(h_ref[i, j]) / (1.0 + phase_stoich) if (1.0 + phase_stoich) > 0 else float(h_ref[i, j]),
+                    "value_eV_per_atom": float(h_ref[i, j]) / (1.0 + phase_stoich)
+                    if (1.0 + phase_stoich) > 0
+                    else float(h_ref[i, j]),
                 }
             )
     _write_csv(cfg.interaction_coeff_file, ["pair", "term", "value_eV_per_formula", "value_eV_per_atom"], rk_rows)
@@ -406,9 +414,7 @@ def _prepare_tables_2subl(data_root: Path, cfg: SystemConfig, rk_order: int = 3)
     print(f"  Wrote {cfg.phase_table_file}  ({len(phase_rows)} phases)")
 
     # ---- Human-readable model summary ---------------------------------------
-    subl_strs = " + ".join(
-        f"{mult}×{{{', '.join(subl_metals[i])}}}" for i, mult in enumerate(subl_mults)
-    )
+    subl_strs = " + ".join(f"{mult}×{{{', '.join(subl_metals[i])}}}" for i, mult in enumerate(subl_mults))
     lines = [
         "Phase: 2-sublattice CEF (Compound Energy Formalism)",
         f"Sublattices: {subl_strs}",
