@@ -241,7 +241,6 @@ def run_muO_T_map(
         Path to the muO_T_phase_map output directory.
     """
     from ._run import _build_region_details
-
     from .thermodynamics import (
         KB,
         assign_region_ids,
@@ -481,7 +480,6 @@ def run_muO_x_map(
         Path to the muO_x_phase_map/T<int(T)> output directory.
     """
     from ._run import _build_region_details
-
     from .thermodynamics import (
         KB,
         assign_region_ids,
