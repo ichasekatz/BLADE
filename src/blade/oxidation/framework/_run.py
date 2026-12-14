@@ -822,8 +822,7 @@ def run_muO_x_map(cfg: SystemConfig, pd_data: dict) -> None:
                     _T_ok = float(cached["temperature"]) == float(T)
                     _pid_ok = np.array_equal(cached["phase_ids"].astype(str), phase_ids.astype(str))
                     print(
-                        f"  [cache-mismatch] x_ok={_x_ok} mu_ok={_mu_ok} "
-                        f"T_ok={_T_ok} phase_ids_ok={_pid_ok}  ({cache_npz.name})"
+                        f"  [cache-mismatch] x_ok={_x_ok} mu_ok={_mu_ok} T_ok={_T_ok} phase_ids_ok={_pid_ok}  ({cache_npz.name})"
                     )
             if exact_l is not None:
                 print(f"  {n_states} grid points — exact data cached, skipping LP")
