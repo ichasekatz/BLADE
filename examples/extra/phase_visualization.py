@@ -245,7 +245,7 @@ def _load_cached_gmix(data_dir: Path, grid, x_cart, y_cart) -> dict[int, np.ndar
         data = data.reshape(1)
 
     n_metals = grid.shape[1]
-    x_cols = [f"x{i+1}" for i in range(n_metals)]
+    x_cols = [f"x{i + 1}" for i in range(n_metals)]
     required_cols = {"temperature_K", "x_cart", "y_cart", "g_mix"} | set(x_cols)
     cols = set(data.dtype.names or [])
     missing_cols = required_cols - cols
@@ -299,11 +299,10 @@ def _write_cached_gmix(
         return
 
     n_metals = grid.shape[1]
-    x_headers = ",".join(f"x{i+1}" for i in range(n_metals))
+    x_headers = ",".join(f"x{i + 1}" for i in range(n_metals))
     header = f"temperature_K,{x_headers},x_cart,y_cart,g_mix"
     fmt = ["%d"] + ["%.16g"] * (n_metals + 3)
     np.savetxt(_gmix_cache_path(data_dir), np.vstack(rows), delimiter=",", header=header, comments="", fmt=fmt)
-
 
 
 def phase_site_fraction_points(tdb, all_comps, phase, metals, metal_x) -> np.ndarray:
@@ -343,7 +342,9 @@ def phase_site_fraction_points(tdb, all_comps, phase, metals, metal_x) -> np.nda
         if name in metal_idx:
             cols.append(y_metal[:, metal_idx[name]])
         else:
-            occupants = [o for o in mod.site_fractions if o.sublattice_index == sv.sublattice_index and o.species.name.upper() != "VA"]
+            occupants = [
+                o for o in mod.site_fractions if o.sublattice_index == sv.sublattice_index and o.species.name.upper() != "VA"
+            ]
             fill = 0.0 if name == "VA" else 1.0 / len(occupants)
             cols.append(np.full(len(y_metal), fill))
     pts = np.clip(np.column_stack(cols), 1e-12, None)
@@ -382,9 +383,7 @@ def compute_gmix(tdb, all_comps, metals, phases, T, grid, x_fixed_val) -> np.nda
     g_ends = list(r.GM.values.ravel())
 
     # G_mix = G - sum(xᵢ/x_total * Gᵢ_endmember)
-    g_mix = np.array(
-        [gm[i] - sum(grid[i, j] / metal_fraction * g_ends[j] for j in range(n_metals)) for i in range(n_pts)]
-    )
+    g_mix = np.array([gm[i] - sum(grid[i, j] / metal_fraction * g_ends[j] for j in range(n_metals)) for i in range(n_pts)])
     return g_mix
 
 
@@ -1058,15 +1057,9 @@ def _plot_2d_phase_map(
             continue
         _occ = [sp.name for sp in _subl if sp.name != "VA"]
         for _name in _occ:
-            fixed_sp_fracs[_name.title()] = (
-                fixed_sp_fracs.get(_name.title(), 0.0)
-                + ratios[_si] / total_mult / max(len(_occ), 1)
-            )
+            fixed_sp_fracs[_name.title()] = fixed_sp_fracs.get(_name.title(), 0.0) + ratios[_si] / total_mult / max(len(_occ), 1)
 
-    comps = (
-        [m_a0.upper(), m_a1.upper(), m_b0.upper(), m_b1.upper()]
-        + [el.upper() for el in fixed_sp_fracs]
-    )
+    comps = [m_a0.upper(), m_a1.upper(), m_b0.upper(), m_b1.upper()] + [el.upper() for el in fixed_sp_fracs]
     phases = list(tdb.phases.keys())
 
     n_pts = 21
@@ -1107,6 +1100,15 @@ def _plot_2d_phase_map(
     if _n_errors > 0:
         print(f"  2D map: {_n_errors}/{n_pts} columns failed equilibrium")
 
+    # Suppress isolated noisy cells: replace any cell that disagrees with all 4
+    # cardinal neighbors (all present and unanimous) with their value.
+    _grid = n_active_grid.copy()
+    for _i in range(1, n_pts - 1):
+        for _j in range(1, n_pts - 1):
+            _nbrs = [_grid[_i - 1, _j], _grid[_i + 1, _j], _grid[_i, _j - 1], _grid[_i, _j + 1]]
+            if len(set(_nbrs)) == 1 and _nbrs[0] != _grid[_i, _j]:
+                n_active_grid[_i, _j] = _nbrs[0]
+
     # Discrete colormap: 0 = no solution (grey), 1 = single phase, 2+ = miscibility gap
     max_n = max(int(n_active_grid.max()), 2)
     _cmap_base = plt.colormaps.get_cmap("Blues") if hasattr(plt, "colormaps") else plt.cm.Blues
@@ -1132,6 +1134,7 @@ def _plot_2d_phase_map(
     ax.set_title(rf"Miscibility map — {m_a0}–{m_a1} × {m_b0}–{m_b1} @ {int(ref_T)} K", fontsize=13)
 
     from matplotlib.patches import Patch
+
     legend_entries = [(0, "no solution"), (1, "single phase")] + [(_k, f"{_k} comp. sets (gap)") for _k in range(2, max_n + 1)]
     patches = [Patch(color=_colors[_k], label=_lbl) for _k, _lbl in legend_entries if _k in _colors]
     if patches:
@@ -1210,10 +1213,7 @@ def _process_single_tdb(tdb_path: Path) -> None:
                     continue
                 _occ = [sp.name for sp in _subl if sp.name != "VA"]
                 for _name in _occ:
-                    _sec_fixed[_name.title()] = (
-                        _sec_fixed.get(_name.title(), 0.0)
-                        + _ratios[_si] / _total / len(_occ)
-                    )
+                    _sec_fixed[_name.title()] = _sec_fixed.get(_name.title(), 0.0) + _ratios[_si] / _total / len(_occ)
             _letter = _subl_letter.get(_target_si, str(_target_si))
             sections_to_plot.append((_target_metals, _sec_fixed, _letter))
 
@@ -1226,10 +1226,7 @@ def _process_single_tdb(tdb_path: Path) -> None:
                     continue
                 _occ = [sp.name for sp in _subl if sp.name != "VA"]
                 for _name in _occ:
-                    _sec_fixed[_name.title()] = (
-                        _sec_fixed.get(_name.title(), 0.0)
-                        + _ratios[_si] / _total / len(_occ)
-                    )
+                    _sec_fixed[_name.title()] = _sec_fixed.get(_name.title(), 0.0) + _ratios[_si] / _total / len(_occ)
             sections_to_plot.append((_best_subl_metals[_primary_si], _sec_fixed, _subl_letter.get(_primary_si, str(_primary_si))))
 
         print(
@@ -1238,9 +1235,7 @@ def _process_single_tdb(tdb_path: Path) -> None:
         )
     else:
         _sec_fixed = (
-            {el.title(): (1.0 - metal_fraction) / max(len(fixed_elements), 1) for el in fixed_elements}
-            if fixed_elements
-            else {}
+            {el.title(): (1.0 - metal_fraction) / max(len(fixed_elements), 1) for el in fixed_elements} if fixed_elements else {}
         )
         sections_to_plot.append((metals, _sec_fixed, ""))
 
@@ -1308,11 +1303,7 @@ def _process_single_tdb(tdb_path: Path) -> None:
             print(f"  Skipping section {_sec_label!r}: {len(_sec_metals)} variable element(s) (need ≥2)")
 
     # 2-D (y_a × y_b) map — only for 2+2 systems (each mixing sublattice has exactly 2 metals)
-    if (
-        plot_2d_map
-        and len(_best_subl_metals) == 2
-        and all(len(v) == 2 for v in _best_subl_metals.values())
-    ):
+    if plot_2d_map and len(_best_subl_metals) == 2 and all(len(v) == 2 for v in _best_subl_metals.values()):
         _map_temps = map_2d_temperatures if map_2d_temperatures else [(t_start + t_end) / 2]
         for _map_T in _map_temps:
             _t_suffix = f"_T{int(_map_T)}K" if len(_map_temps) > 1 else ""

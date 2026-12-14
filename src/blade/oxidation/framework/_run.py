@@ -142,6 +142,11 @@ REGION_LABEL_MODE = "id"  # "id" (integer) or "full" (assemblage string)
 REGION_LABEL_FONTSIZE = 14
 BOUNDARY_LW = 0.8
 
+# ------ 2-sublattice axis (MAX phases) ------
+# Set by maps.py before each per-axis call; None → single-sublattice path.
+SUBL_AXIS_IDX: int | None = None  # 0 = M-site axis, 1 = A-site axis
+SUBL_AXIS_LABEL: str = ""  # e.g. "y_Al" for first metal on that site
+
 # ============================================================
 # END CONFIG
 # ============================================================
@@ -239,6 +244,48 @@ def _make_conservation_rhs(x_M1: float, n_metals: int) -> np.ndarray:
     x_rest = 1.0 - x_M1
     per = x_rest / (n_metals - 1) if n_metals > 1 else 0.0
     return np.array([x_M1, *[per] * (n_metals - 1), PHASE_ELEMENT_STOICHIOMETRY])
+
+
+def _make_2subl_rhs(y: float, axis_subl: int, pd_data: dict) -> np.ndarray:
+    """Build b_eq for a 2-sublattice (MAX) composition axis.
+
+    Varies the first metal on *axis_subl* from y=0 to y=1 as a site fraction,
+    splitting the remainder equally among the other metals on that site. The
+    other sublattice is held at equal fill. Overall mole fractions are scaled
+    by the sublattice multiplicities so M:A stoichiometry is preserved.
+
+    Args:
+        y: Site fraction of the first metal on the axis sublattice (0→1).
+        axis_subl: 0 = M-site axis, 1 = A-site axis.
+        pd_data: Phase-data dict containing ``subl_metals`` and ``subl_mults``.
+    """
+    subl_metals: list[list[str]] = pd_data["subl_metals"]
+    subl_mults: list[int] = pd_data["subl_mults"]
+    metals: list[str] = pd_data["metals"]
+    total_mult = sum(subl_mults)
+    x = np.zeros(len(metals))
+    for si, (sm, mult) in enumerate(zip(subl_metals, subl_mults, strict=False)):
+        n_on = len(sm)
+        if si == axis_subl:
+            y_site = np.array([y, *[(1.0 - y) / (n_on - 1)] * (n_on - 1)]) if n_on > 1 else np.array([1.0])
+        else:
+            y_site = np.ones(n_on) / n_on
+        for metal, yi in zip(sm, y_site, strict=False):
+            x[metals.index(metal)] += mult / total_mult * yi
+    return np.append(x, PHASE_ELEMENT_STOICHIOMETRY)
+
+
+def _make_2subl_equal_fill(pd_data: dict) -> np.ndarray:
+    """Equal site fill on all sublattices — centroid of 2-subl composition space."""
+    subl_metals: list[list[str]] = pd_data["subl_metals"]
+    subl_mults: list[int] = pd_data["subl_mults"]
+    metals: list[str] = pd_data["metals"]
+    total_mult = sum(subl_mults)
+    x = np.zeros(len(metals))
+    for sm, mult in zip(subl_metals, subl_mults, strict=False):
+        for metal in sm:
+            x[metals.index(metal)] += mult / total_mult / len(sm)
+    return np.append(x, PHASE_ELEMENT_STOICHIOMETRY)
 
 
 # ------------------------------------------------------------------
@@ -493,7 +540,10 @@ def run_oxidation_scan(cfg: SystemConfig, pd_data: dict) -> None:
     n_metals = pd_data["n_metals"]
     n_phases = len(phase_ids)
     phase_mask = phase_kinds == "phase"
-    b_eq = _make_conservation_rhs(SCAN_X, n_metals)
+    if pd_data.get("subl_metals") is not None:
+        b_eq = _make_2subl_equal_fill(pd_data)
+    else:
+        b_eq = _make_conservation_rhs(SCAN_X, n_metals)
 
     total = len(SCAN_T) * len(oxygen_axis)
     scan_csv = TABLES_DIR / f"{tag}_scan_summary.csv"
@@ -728,7 +778,8 @@ def _plot_muO_x_cache(
     region_ids, rlabels = assign_region_ids(fam_l.tolist())
     region_grid = region_ids.reshape(len(x_values), len(mu_o_vals))
     sys_str = "–".join(cfg.metals + ([cfg.phase_element] if cfg.phase_element else []))
-    base = FIGURES_DIR / ("".join(cfg.metals) + (cfg.phase_element or "")) / "muO_x_phase_map"
+    _axis_sfx = f"_site{SUBL_AXIS_IDX}" if SUBL_AXIS_IDX is not None else ""
+    base = FIGURES_DIR / ("".join(cfg.metals) + (cfg.phase_element or "")) / f"muO_x_phase_map{_axis_sfx}"
     out_dir = base / f"T{T}" if len(MAP_X_T_VALUES) > 1 else base
     m3 = cfg.metals[2] if len(cfg.metals) > 2 else None
 
@@ -785,6 +836,11 @@ def run_muO_x_map(cfg: SystemConfig, pd_data: dict) -> None:
     mu_o_vals = MAP_X_MU_O
     T = MAP_X_T
 
+    # 2-sublattice mode: SUBL_AXIS_IDX set by maps.py for each per-axis call.
+    is_2subl = pd_data.get("subl_metals") is not None and SUBL_AXIS_IDX is not None
+    axis_sfx = f"_site{SUBL_AXIS_IDX}" if is_2subl else ""
+    axis_col = SUBL_AXIS_LABEL if (is_2subl and SUBL_AXIS_LABEL) else f"x_{M1}"
+
     phase_ids = pd_data["phase_ids"]
     phase_kinds = pd_data["phase_kinds"]
     phase_y = pd_data["phase_y"]
@@ -800,7 +856,7 @@ def run_muO_x_map(cfg: SystemConfig, pd_data: dict) -> None:
 
     n_x, n_mu = len(x_values), len(mu_o_vals)
     n_states = n_x * n_mu
-    cache_npz = TABLES_DIR / f"{tag}_muO_x_phase_map_T{int(T)}_arrays.npz"
+    cache_npz = TABLES_DIR / f"{tag}_muO_x_phase_map{axis_sfx}_T{int(T)}_arrays.npz"
     if SKIP_IF_ANALYSIS_EXISTS and cache_npz.exists():
         try:
             with np.load(cache_npz, allow_pickle=True) as cached:
@@ -860,7 +916,10 @@ def run_muO_x_map(cfg: SystemConfig, pd_data: dict) -> None:
     wide_amounts = np.zeros((n_states, n_phases))
 
     for ix, x in enumerate(x_values):
-        b_eq = _make_conservation_rhs(x, pd_data["n_metals"])
+        if is_2subl:
+            b_eq = _make_2subl_rhs(x, SUBL_AXIS_IDX, pd_data)
+        else:
+            b_eq = _make_conservation_rhs(x, pd_data["n_metals"])
         # Build every objective at once, then use deterministic cold LP solves.
         fixed_grand = fixed_ef[np.newaxis, :] - mu_o_vals[:, np.newaxis] * phase_O[:n_fixed][np.newaxis, :]
         grands = np.hstack(
@@ -904,7 +963,7 @@ def run_muO_x_map(cfg: SystemConfig, pd_data: dict) -> None:
 
     summary_df = pd.DataFrame(
         {
-            f"x_{M1}": state_x,
+            axis_col: state_x,
             "T_K": T,
             "muO_eV_per_O": state_mu,
             "Omega_eV_per_initial_formula": omega_g,
@@ -920,7 +979,7 @@ def run_muO_x_map(cfg: SystemConfig, pd_data: dict) -> None:
             "component_presence_threshold": _component_presence_threshold(),
         }
     )
-    prefix = TABLES_DIR / f"{tag}_muO_x_phase_map"
+    prefix = TABLES_DIR / f"{tag}_muO_x_phase_map{axis_sfx}"
     summary_df.to_csv(str(prefix) + "_summary.csv", index=False)
     np.savez_compressed(
         cache_npz,

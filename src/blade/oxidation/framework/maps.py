@@ -114,6 +114,9 @@ class MapsRunner:
         _r.REGION_LABEL_FONTSIZE = cfg.region_label_fontsize
         _r.BOUNDARY_LW = cfg.boundary_lw
 
+        _r.SUBL_AXIS_IDX = None
+        _r.SUBL_AXIS_LABEL = ""
+
     # ------------------------------------------------------------------ skip helpers
 
     def _per_t_csv(self, analysis: str, T: int | float) -> Path:
@@ -300,6 +303,26 @@ class MapsRunner:
             return
         _r = self._run_module()
         cfg = self.config
+
+        subl_metals = pd_data.get("subl_metals")
+        if subl_metals is not None:
+            # 2-sublattice MAX: one axis per site with >=2 metals.
+            axes = [(si, sm) for si, sm in enumerate(subl_metals) if len(sm) >= 2]
+            for si, sm in axes:
+                _r.SUBL_AXIS_IDX = si
+                _r.SUBL_AXIS_LABEL = f"y_{sm[0]}"
+                axis_sfx = f"_site{si}"
+                summary_csv = cfg.tables_dir / f"{self.tag}_muO_x_phase_map{axis_sfx}_summary.csv"
+                for T in cfg.map_x_T_values:
+                    _r.MAP_X_T = T
+                    print(f"\n--- muO-x map site{si} y_{sm[0]} (T={T} K) ---")
+                    _r.SKIP_IF_ANALYSIS_EXISTS = False
+                    _r.run_muO_x_map(sys_cfg, pd_data)
+            _r.SUBL_AXIS_IDX = None
+            _r.SUBL_AXIS_LABEL = ""
+            _r.SKIP_IF_ANALYSIS_EXISTS = cfg.skip_if_analysis_exists
+            return
+
         summary_csv = cfg.tables_dir / f"{self.tag}_muO_x_phase_map_summary.csv"
 
         for T in cfg.map_x_T_values:
