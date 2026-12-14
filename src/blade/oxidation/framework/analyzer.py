@@ -108,8 +108,11 @@ class SystemAnalyzer:
 
     def load_phases(self):
         """Load pd_data from tables. Must call prepare() first."""
+        from . import _run as _r
         from ._run import load_phases as _load_phases
 
+        n_met = len(self._sys_cfg.metals)
+        _r.Y_STEP = self.config.y_step_ternary if n_met >= 3 else self.config.y_step
         return _load_phases(self._sys_cfg, exclude_oxide_phases=getattr(self.config, "exclude_oxide_phases", False))
 
     def run_standard(self) -> None:

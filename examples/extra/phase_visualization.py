@@ -111,6 +111,9 @@ n_workers = 1
 # have exactly 2 metals).  Set False to skip.
 plot_2d_map = True
 
+# Temperatures (K) at which to generate the 2-D phase map.  None → midpoint of t_start/t_end.
+map_2d_temperatures: list[float] | None = None
+
 # Grid-video settings
 panel_w = 150
 panel_h = 130
@@ -1068,7 +1071,9 @@ def _plot_2d_phase_map(
 
     n_pts = 21
     y_vals = np.linspace(0.02, 0.98, n_pts)
-    stable_phases = np.full((n_pts, n_pts), "", dtype=object)
+    # n_active_grid: number of composition sets with NP > 1e-6 at each grid point.
+    # Coloring by count (not phase name) makes miscibility gaps visible as n_active > 1 regions.
+    n_active_grid = np.zeros((n_pts, n_pts), dtype=int)
     _n_errors = 0
 
     for i, y_a in enumerate(y_vals):
@@ -1086,24 +1091,15 @@ def _plot_2d_phase_map(
 
         try:
             result = equilibrium(tdb, comps, phases, conds)
-            # result.NP / result.Phase shape: (X_cond_pts, vertex)
-            np_vals = np.asarray(result.NP.values)   # (..., vertex)
-            ph_vals = np.asarray(result.Phase.values)  # (..., vertex)
+            # result.NP shape: (..., vertex)
+            np_vals = np.asarray(result.NP.values)
             # Flatten leading dims to (n_pts, vertex)
             np_vals = np_vals.reshape(-1, np_vals.shape[-1])
-            ph_vals = ph_vals.reshape(-1, ph_vals.shape[-1])
             for j in range(min(n_pts, np_vals.shape[0])):
                 row_np = np_vals[j]
-                row_ph = ph_vals[j]
-                valid = ~np.isnan(row_np)
-                if valid.any():
-                    best = int(np.nanargmax(row_np))
-                    ph = str(row_ph[best]).strip()
-                    stable_phases[j, i] = ph if ph else "?"
-                else:
-                    stable_phases[j, i] = "?"
+                n_active_grid[j, i] = int(np.sum(~np.isnan(row_np) & (row_np > 1e-6)))
         except Exception as _exc:
-            stable_phases[:, i] = "?"
+            n_active_grid[:, i] = 0
             _n_errors += 1
             if _n_errors <= 3:
                 print(f"  2D map equilibrium error (y_a={y_a:.2f}): {_exc}")
@@ -1111,19 +1107,17 @@ def _plot_2d_phase_map(
     if _n_errors > 0:
         print(f"  2D map: {_n_errors}/{n_pts} columns failed equilibrium")
 
-    unique_phases = sorted({p for p in stable_phases.ravel() if p and p != "?"})
-    try:
-        cmap = plt.colormaps["tab10"]
-    except AttributeError:
-        cmap = plt.cm.get_cmap("tab10")  # matplotlib < 3.5
-    phase_color = {p: cmap(k % 10) for k, p in enumerate(unique_phases)}
+    # Discrete colormap: 0 = no solution (grey), 1 = single phase, 2+ = miscibility gap
+    max_n = max(int(n_active_grid.max()), 2)
+    _cmap_base = plt.colormaps.get_cmap("Blues") if hasattr(plt, "colormaps") else plt.cm.Blues
+    _colors = {0: (0.85, 0.85, 0.85), 1: (0.98, 0.93, 0.68)}  # grey / yellow-cream
+    for _k in range(2, max_n + 1):
+        _colors[_k] = _cmap_base(0.3 + 0.7 * (_k - 2) / max(max_n - 1, 1))[:3]
 
     img = np.ones((n_pts, n_pts, 3)) * 0.85
     for i in range(n_pts):
         for j in range(n_pts):
-            ph = stable_phases[i, j]
-            if ph in phase_color:
-                img[i, j] = phase_color[ph][:3]
+            img[i, j] = _colors.get(n_active_grid[i, j], (0.5, 0.5, 0.5))
 
     fig, ax = plt.subplots(figsize=(7, 6))
     ax.imshow(img, origin="lower", extent=[0, 1, 0, 1], aspect="auto", interpolation="nearest")
@@ -1135,10 +1129,11 @@ def _plot_2d_phase_map(
     ax.set_yticklabels([f"pure {m_b1}", "0.25", "0.5", "0.75", f"pure {m_b0}"], fontsize=9)
     ax.set_xlabel(rf"$y_{{{m_a0}}}$ (M-site)", fontsize=13)
     ax.set_ylabel(rf"$y_{{{m_b0}}}$ (A-site)", fontsize=13)
-    ax.set_title(rf"Stable phase map — {m_a0}–{m_a1} × {m_b0}–{m_b1} @ {int(ref_T)} K", fontsize=13)
+    ax.set_title(rf"Miscibility map — {m_a0}–{m_a1} × {m_b0}–{m_b1} @ {int(ref_T)} K", fontsize=13)
 
     from matplotlib.patches import Patch
-    patches = [Patch(color=phase_color[p], label=p) for p in unique_phases]
+    legend_entries = [(0, "no solution"), (1, "single phase")] + [(_k, f"{_k} comp. sets (gap)") for _k in range(2, max_n + 1)]
+    patches = [Patch(color=_colors[_k], label=_lbl) for _k, _lbl in legend_entries if _k in _colors]
     if patches:
         ax.legend(handles=patches, loc="upper right", fontsize=9, framealpha=0.85)
 
@@ -1318,21 +1313,23 @@ def _process_single_tdb(tdb_path: Path) -> None:
         and len(_best_subl_metals) == 2
         and all(len(v) == 2 for v in _best_subl_metals.values())
     ):
-        map_path = comp_out / f"{comp_name}_2d_phase_map.png"
-        if not (skip and map_path.exists()):
-            ref_T = (t_start + t_end) / 2
-            try:
-                _plot_2d_phase_map(
-                    tdb=tdb,
-                    subl_metals_by_index=_best_subl_metals,
-                    split_phase=_split_phase,
-                    ratios=_ratios,
-                    out_path=map_path,
-                    ref_T=ref_T,
-                )
-                print(f"  2-D phase map: {map_path.name}")
-            except Exception as exc:
-                print(f"  2-D phase map failed: {exc}")
+        _map_temps = map_2d_temperatures if map_2d_temperatures else [(t_start + t_end) / 2]
+        for _map_T in _map_temps:
+            _t_suffix = f"_T{int(_map_T)}K" if len(_map_temps) > 1 else ""
+            map_path = comp_out / f"{comp_name}_2d_phase_map{_t_suffix}.png"
+            if not (skip and map_path.exists()):
+                try:
+                    _plot_2d_phase_map(
+                        tdb=tdb,
+                        subl_metals_by_index=_best_subl_metals,
+                        split_phase=_split_phase,
+                        ratios=_ratios,
+                        out_path=map_path,
+                        ref_T=float(_map_T),
+                    )
+                    print(f"  2-D phase map: {map_path.name}")
+                except Exception as exc:
+                    print(f"  2-D phase map failed (T={int(_map_T)} K): {exc}")
 
 
 def run_phase_plotting() -> None:

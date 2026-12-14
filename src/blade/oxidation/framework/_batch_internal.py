@@ -213,7 +213,7 @@ class BatchRunner:
             if cfg.skip_if_tables_exist and cfg_tmp.tables_ready():
                 print(f"[{name}]  tables cached → analysis only")
 
-            metals_str = "/".join(filter(None, [m1, m2, m3]))
+            metals_str = "/".join(metals)
             print(f"\n{'=' * 60}")
             print(f"  {name}  ({i + 1}/{len(all_systems)})  [{metals_str}]")
             print(f"{'=' * 60}")

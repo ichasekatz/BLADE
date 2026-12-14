@@ -827,6 +827,8 @@ class FullFrameworkPipeline:
             "selected_systems": self._phase_plot_systems(),
             "t_end_gif": grid_cfg["t_end"],
             "grid_t_step": grid_cfg["t_step"],
+            "plot_2d_map": plot_cfg.get("plot_2d_map", False),
+            "map_2d_temperatures": plot_cfg.get("map_2d_temperatures") or None,
         }
         _run_configured_script(self.examples_dir / "extra" / "phase_visualization.py", overrides)
 

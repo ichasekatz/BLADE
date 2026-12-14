@@ -98,9 +98,10 @@ elements  = ["Ni", "Fe", "Cu"]
 
 # ── Phase diagram plots ────────────────────────────────────────────────────────
 [phase_plots]
-fixed_elements = ["C"]
-metal_fraction = 0.75
-plot_2d_map    = true   # generate y_a × y_b stable-phase grid for 2+2 systems
+fixed_elements       = ["C"]
+metal_fraction       = 0.75
+plot_2d_map          = true   # generate y_a × y_b stable-phase grid for 2+2 systems
+map_2d_temperatures  = [600, 1100, 1500]   # K — one miscibility map per temperature
 
 # ── Stability ─────────────────────────────────────────────────────────────────
 # Two-sublattice CEF path: a = M-site (mult 2), b = A-site (mult 1), C fixed (mult 1).
@@ -119,6 +120,16 @@ use_tdb_excess              = false # set true to add fitted L0/L1 RK excess fro
 phase_element               = "C"
 phase_element_stoichiometry = 0.3333333333333333
 sublattice_mults            = {a = 2, b = 1}
+
+# Coarser grids for MAX: 4-metal systems have exponentially more phase-space;
+# full diboride resolution (0.1 eV muO, 101 x pts) gives ~37 h per 2+2 system.
+[oxidation_batch]
+temperature_range       = [600, 1800, 300]   # 5 T: 600 900 1200 1500 1800 K
+mu_o_range              = [-10.0, -4.0, 0.25]  # 25 muO pts (vs 61 at 0.1)
+scan_mu_o_range         = [-10.0, -4.0, 0.25]
+map_x_range             = [0.0, 1.0, 0.05]  # 21 x pts (vs 101 at 0.01)
+run_composition_slices  = false  # slice maps prohibitive for >3 metals
+run_onset               = false  # onset AUC prohibitive for >3 metals
 
 # ── SCRAPS SQS (advanced; only needed when tdb.sqs_method = "scraps") ─────────
 [tdb_scraps]
