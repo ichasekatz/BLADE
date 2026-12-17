@@ -47,6 +47,10 @@ def solve_grand_lp(A_eq, b_eq, grand):
             result = linprog(grand, A_eq=A_eq, b_eq=b_eq, bounds=bounds, method="revised simplex", options=opts)
     except Exception:
         result = linprog(grand, A_eq=A_eq, b_eq=b_eq, bounds=bounds, method="highs", options=opts)
+    if result.status != 0:
+        # Revised simplex can hit its iteration limit on solvable problems; only
+        # report failure if HiGHS also fails (e.g. unbounded above the O2 limit).
+        result = linprog(grand, A_eq=A_eq, b_eq=b_eq, bounds=bounds, method="highs", options=opts)
     if result.status == 0:
         x = np.maximum(result.x, 0.0)
         x[x < 1e-10] = 0.0
