@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
-import pyarrow as pa
-import pyarrow.parquet as pq
+import pytest
+
+pa = pytest.importorskip("pyarrow")
+pq = pytest.importorskip("pyarrow.parquet")
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 
 
 def _make_per_system_parquet(path: Path, system: str, x_cols: dict[str, float], n_rows: int = 5) -> Path:
