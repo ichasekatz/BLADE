@@ -24,6 +24,16 @@ gas_constant = 8.314472  # J / (mol·K)
 kb_ev_per_k = 8.617333262145e-5  # eV / K
 
 
+def _pad_to_schema(tbl, schema):
+    """Pad *tbl* with null columns so it matches *schema*, then reorder."""
+    import pyarrow as pa
+
+    for field in schema:
+        if tbl.schema.get_field_index(field.name) == -1:
+            tbl = tbl.append_column(field, pa.array([None] * len(tbl), type=field.type))
+    return tbl.select([f.name for f in schema])
+
+
 class StabilityConfigError(ValueError):
     """Raised when a required configuration value is missing or invalid."""
 
@@ -265,14 +275,18 @@ class BladeStability:
                 self._run_pareto(combined)
         else:
             # Too large to concat in memory; stream per-system parquets into one file.
+            # Each system has different x_<element> columns → unify schemas first.
+            import pyarrow as pa
             import pyarrow.parquet as pq
 
+            schemas = [pq.read_schema(p).remove_metadata() for p in per_system]
+            union_schema = pa.unify_schemas(schemas)
             writer = None
             try:
                 for p in per_system:
-                    tbl = pq.read_table(p)
+                    tbl = _pad_to_schema(pq.read_table(p), union_schema)
                     if writer is None:
-                        writer = pq.ParquetWriter(out, tbl.schema)
+                        writer = pq.ParquetWriter(out, union_schema)
                     writer.write_table(tbl)
             finally:
                 if writer:
@@ -338,26 +352,44 @@ class BladeStability:
             db_dir.mkdir(parents=True, exist_ok=True)
 
             # Stream stability_raw.parquet (rename columns to Pareto convention).
+            # Each system has different x_<element> columns → collect schemas first,
+            # unify, then write in a second pass so the writer is opened with the
+            # union schema rather than the first system's schema.
+            import pyarrow as pa
+
             raw_path = db_dir / "stability_raw.parquet"
-            raw_writer = None
+            parts_dir = db_dir / "_raw_parts"
+            parts_dir.mkdir(exist_ok=True)
             all_summaries: list[pd.DataFrame] = []
-            try:
-                for p in per_system:
-                    frame = pd.read_parquet(p)
-                    if mu_o is not None:
-                        frame = frame[np.isclose(frame["mu_O"], float(mu_o))]
-                    if len(frame) == 0:
-                        continue
-                    _, sump = write_pareto_database(frame, db_dir)
-                    all_summaries.append(pd.read_parquet(sump))
-                    # Append this system's raw rows to the streaming raw parquet.
-                    tbl = pq.read_table(sump.parent / "stability_raw.parquet")
-                    if raw_writer is None:
-                        raw_writer = pq.ParquetWriter(raw_path, tbl.schema)
-                    raw_writer.write_table(tbl)
-            finally:
-                if raw_writer:
-                    raw_writer.close()
+            raw_parts: list[Path] = []
+            for p in per_system:
+                frame = pd.read_parquet(p)
+                if mu_o is not None:
+                    frame = frame[np.isclose(frame["mu_O"], float(mu_o))]
+                if len(frame) == 0:
+                    continue
+                _, sump = write_pareto_database(frame, db_dir)
+                all_summaries.append(pd.read_parquet(sump))
+                part = parts_dir / f"{p.stem}_raw.parquet"
+                (sump.parent / "stability_raw.parquet").rename(part)
+                raw_parts.append(part)
+
+            if raw_parts:
+                raw_schemas = [pq.read_schema(pt).remove_metadata() for pt in raw_parts]
+                union_raw = pa.unify_schemas(raw_schemas)
+                raw_writer = None
+                try:
+                    for pt in raw_parts:
+                        tbl = _pad_to_schema(pq.read_table(pt), union_raw)
+                        if raw_writer is None:
+                            raw_writer = pq.ParquetWriter(raw_path, union_raw)
+                        raw_writer.write_table(tbl)
+                finally:
+                    if raw_writer:
+                        raw_writer.close()
+            import shutil as _sh
+
+            _sh.rmtree(parts_dir, ignore_errors=True)
 
             if not all_summaries:
                 continue

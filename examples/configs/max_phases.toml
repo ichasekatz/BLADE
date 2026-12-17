@@ -125,8 +125,8 @@ sublattice_mults            = {a = 2, b = 1}
 # full diboride resolution (0.1 eV muO, 101 x pts) gives ~37 h per 2+2 system.
 [oxidation_batch]
 temperature_range       = [600, 1800, 300]   # 5 T: 600 900 1200 1500 1800 K
-mu_o_range              = [-10.0, -4.0, 0.25]  # 25 muO pts (vs 61 at 0.1)
-scan_mu_o_range         = [-10.0, -4.0, 0.25]
+mu_o_range              = [-10.0, -5.0, 0.25]  # 21 muO pts; cap at ORB O2 ref ~-4.96 eV
+scan_mu_o_range         = [-10.0, -5.0, 0.25]
 map_x_range             = [0.0, 1.0, 0.05]  # 21 x pts (vs 101 at 0.01)
 run_composition_slices  = false  # slice maps prohibitive for >3 metals
 run_onset               = false  # onset AUC prohibitive for >3 metals

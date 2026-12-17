@@ -1100,14 +1100,16 @@ def _plot_2d_phase_map(
     if _n_errors > 0:
         print(f"  2D map: {_n_errors}/{n_pts} columns failed equilibrium")
 
-    # Suppress isolated noisy cells: replace any cell that disagrees with all 4
-    # cardinal neighbors (all present and unanimous) with their value.
+    # Suppress noisy cells: 3×3 majority filter — replace any cell whose value is
+    # the strict minority among its (up to 9) neighbors (including itself).
     _grid = n_active_grid.copy()
     for _i in range(1, n_pts - 1):
         for _j in range(1, n_pts - 1):
-            _nbrs = [_grid[_i - 1, _j], _grid[_i + 1, _j], _grid[_i, _j - 1], _grid[_i, _j + 1]]
-            if len(set(_nbrs)) == 1 and _nbrs[0] != _grid[_i, _j]:
-                n_active_grid[_i, _j] = _nbrs[0]
+            _patch = _grid[_i - 1 : _i + 2, _j - 1 : _j + 2].ravel()
+            _vals, _counts = np.unique(_patch, return_counts=True)
+            _majority = _vals[_counts.argmax()]
+            if _majority != _grid[_i, _j] and _counts.max() > len(_patch) // 2:
+                n_active_grid[_i, _j] = _majority
 
     # Discrete colormap: 0 = no solution (grey), 1 = single phase, 2+ = miscibility gap
     max_n = max(int(n_active_grid.max()), 2)

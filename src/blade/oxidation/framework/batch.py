@@ -102,6 +102,14 @@ class BatchConfig:
     # None uses the single-sublattice (Muggianu/RK) path.
     sublattice_mults: dict | None = None
 
+    # ---- parallelism --------------------------------------------------------
+    # Number of parallel worker processes for per-system oxidation analysis.
+    # 1 = sequential (default). Set to os.cpu_count() or a SLURM core count
+    # for HPC runs. Each worker gets its own process address space so _run.py
+    # module globals are independent. Only the analysis (LP + plotting) is
+    # parallelised; table preparation always runs sequentially.
+    n_workers: int = 1
+
     def __post_init__(self):
         self.system_structures_root = Path(self.system_structures_root)
         self.tables_dir = Path(self.tables_dir)
@@ -190,6 +198,8 @@ class BatchRunner:
             print("Oxidation calculations and plots are both disabled.")
             return []
 
+        n_workers = max(1, int(self.config.n_workers))
+
         if self.config.run_calculations and self.config.run_plots and self.config.calculation_first:
             print("\n=== Oxidation calculation pass ===")
             calculation_config = replace(
@@ -197,7 +207,7 @@ class BatchRunner:
                 run_plots=False,
                 run_animations=False,
             )
-            _InternalRunner(calculation_config._to_internal_config()).run()
+            _InternalRunner(calculation_config._to_internal_config(), n_workers=n_workers).run()
 
             print("\n=== Oxidation plotting pass (cached data only) ===")
             plotting_config = replace(
@@ -206,9 +216,9 @@ class BatchRunner:
                 skip_if_tables_exist=True,
                 skip_if_analysis_exists=True,
             )
-            return _InternalRunner(plotting_config._to_internal_config()).run()
+            return _InternalRunner(plotting_config._to_internal_config(), n_workers=n_workers).run()
 
-        return _InternalRunner(self.config._to_internal_config()).run()
+        return _InternalRunner(self.config._to_internal_config(), n_workers=n_workers).run()
 
 
 # (appended — handled in _to_internal_config via config defaults)

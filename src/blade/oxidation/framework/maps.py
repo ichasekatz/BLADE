@@ -316,7 +316,7 @@ class MapsRunner:
                 for T in cfg.map_x_T_values:
                     _r.MAP_X_T = T
                     print(f"\n--- muO-x map site{si} y_{sm[0]} (T={T} K) ---")
-                    _r.SKIP_IF_ANALYSIS_EXISTS = False
+                    _r.SKIP_IF_ANALYSIS_EXISTS = cfg.skip_if_analysis_exists or not cfg.run_calculations
                     _r.run_muO_x_map(sys_cfg, pd_data)
             _r.SUBL_AXIS_IDX = None
             _r.SUBL_AXIS_LABEL = ""

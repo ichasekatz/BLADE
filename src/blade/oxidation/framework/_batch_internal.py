@@ -20,6 +20,28 @@ if TYPE_CHECKING:
     from .config import Config
 
 
+def _run_system_worker(args: tuple) -> tuple[str, str | None]:
+    """Top-level worker for ProcessPoolExecutor — runs one system in a subprocess.
+
+    Returns (name, None) on success or (name, error_str) on failure.
+    Each subprocess gets its own copy of _run.py globals so there is no
+    cross-system state leakage.
+    """
+    system_dir, name, metals, system_cfg = args
+    import matplotlib as mpl
+
+    mpl.use("Agg")  # non-interactive backend required in worker processes
+    try:
+        analyzer = SystemAnalyzer(system_dir, config=system_cfg)
+        ok = analyzer.prepare(metals)
+        if not ok:
+            return name, "prepare failed"
+        analyzer.run()
+        return name, None
+    except Exception as exc:
+        return name, f"{exc}\n{traceback.format_exc()}"
+
+
 class BatchRunner:
     """Run analyses across all system folders.
 
@@ -31,8 +53,9 @@ class BatchRunner:
         tags_info = runner.run()   # returns list for Compiler
     """
 
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, n_workers: int = 1):
         self.config = config
+        self.n_workers = max(1, int(n_workers))
 
     def _detect_metals(self, system_dir: Path) -> list[str] | None:
         from .system_config import SystemConfig
@@ -143,7 +166,7 @@ class BatchRunner:
         if skipped_unary:
             print(f"Skipped single-phase folders: {', '.join(skipped_unary)}\n")
 
-        done, failed, skipped, filtered = [], [], [], []
+        done, failed, skipped, filtered, pending = [], [], [], [], []
 
         for i, system_dir in enumerate(all_systems):
             name = system_dir.name
@@ -218,19 +241,42 @@ class BatchRunner:
             print(f"  {name}  ({i + 1}/{len(all_systems)})  [{metals_str}]")
             print(f"{'=' * 60}")
 
-            try:
-                analyzer = SystemAnalyzer(system_dir, config=system_cfg)
-                ok = analyzer.prepare(metals)
-                if not ok:
-                    failed.append((name, "prepare failed"))
-                    continue
-                analyzer.run()
-                self._compile_slice_video_grid(metals)
-                done.append((name, m1, m2, m3))
-            except Exception as e:
-                print(f"\n  ERROR in {name}: {e}")
-                traceback.print_exc()
-                failed.append((name, str(e)))
+            pending.append((system_dir, name, metals, m1, m2, m3, system_cfg))
+
+        # Run per-system analysis — parallel when n_workers > 1, sequential otherwise.
+        if self.n_workers > 1:
+            from concurrent.futures import ProcessPoolExecutor, as_completed
+
+            work = [(sd, nm, mt, sc) for sd, nm, mt, _m1, _m2, _m3, sc in pending]
+            meta = {nm: (sd, mt, _m1, _m2, _m3) for sd, nm, mt, _m1, _m2, _m3, _sc in pending}
+            print(f"\nDispatching {len(work)} systems across {self.n_workers} workers …")
+            with ProcessPoolExecutor(max_workers=self.n_workers) as pool:
+                futures = {pool.submit(_run_system_worker, item): item[1] for item in work}
+                for fut in as_completed(futures):
+                    nm = futures[fut]
+                    _sd, mt, _m1, _m2, _m3 = meta[nm]
+                    err = fut.result()[1]
+                    if err:
+                        print(f"\n  ERROR in {nm}: {err}")
+                        failed.append((nm, err.splitlines()[0]))
+                    else:
+                        self._compile_slice_video_grid(mt)
+                        done.append((nm, _m1, _m2, _m3))
+        else:
+            for system_dir, name, metals, m1, m2, m3, system_cfg in pending:
+                try:
+                    analyzer = SystemAnalyzer(system_dir, config=system_cfg)
+                    ok = analyzer.prepare(metals)
+                    if not ok:
+                        failed.append((name, "prepare failed"))
+                        continue
+                    analyzer.run()
+                    self._compile_slice_video_grid(metals)
+                    done.append((name, m1, m2, m3))
+                except Exception as e:
+                    print(f"\n  ERROR in {name}: {e}")
+                    traceback.print_exc()
+                    failed.append((name, str(e)))
 
         # Summary
         print(f"\n{'=' * 60}")
