@@ -217,51 +217,24 @@ class OxideCompositions:
         if [self.oxygen_element] not in composition_list:
             composition_list.append([self.oxygen_element])
 
-        # Single primary element + fixed element(s) (e.g. Nb-B, Ta-B, Zr-B). primary_min usually starts at 2
-        # and MP chemsys searches are exact-match, so these binary compounds (NbB, Nb3B4, TaB, ZrB12, ...)
-        # would otherwise never be downloaded as competing phases.
-        if self.include_single_metal_fixed and self.fixed_elements:
-            for el in self.primary_elements:
-                for fe in sorted(self.fixed_elements):
-                    pair = sorted([el, fe])
-                    if pair not in composition_list:
-                        composition_list.append(pair)
-                    if self.include_fixed_oxygen:
-                        triple = sorted([el, fe, self.oxygen_element])
-                        if triple not in composition_list:
-                            composition_list.append(triple)
-        # Pure fixed+oxygen compositions (e.g. B-O → B₂O₃) — needed as
-        # competing phases in oxidation stability calculations.
-        if self.include_fixed_oxygen:
-            for el in sorted(self.fixed_elements):
-                pair = sorted([el, self.oxygen_element])
-                if pair not in composition_list:
-                    composition_list.append(pair)
+        # General sub-chemsys closure: for every target composition T already in the
+        # list, add all non-empty subsets of elements(T) ∪ {O}.  This subsumes the
+        # earlier special-case loops (single-metal+fixed, fixed+O pairs, secondary-
+        # only systems) AND fixes the gap where multi-primary sub-chemsys (Nb-Ti,
+        # Cr-Hf, C-Nb-Ti, ...) were never queried from Materials Project.
+        # Every sub-chemsys of every target must be present for a correct convex hull.
+        from itertools import combinations as _comb
 
-        # Secondary-only sub-chemsys: unary, pairs, triples up to secondary_max.
-        # base_compositions always contain ≥1 primary element, so pure-secondary
-        # systems (Al2O3, SiC, Al4C3, Al-Al', ...) are never generated above.
-        # Every sub-chemsys of a target system must be present for a correct hull.
-        if self.secondary_elements:
-            from itertools import combinations as _comb
-
-            sec_sorted = sorted(self.secondary_elements)
-            max_sec = min(len(sec_sorted), max(1, self.secondary_max))
-            for size in range(1, max_sec + 1):
-                for combo in _comb(sec_sorted, size):
-                    base_set = set(combo)
-                    candidates = [base_set]
-                    if self.include_fixed and fixed:
-                        candidates.append(base_set | set(fixed))
-                    if self.include_added_oxygen:
-                        candidates.append(base_set | {oxygen})
-                    if self.include_fixed_oxygen and fixed:
-                        candidates.append(base_set | set(fixed) | {oxygen})
-                    for cand in candidates:
-                        new = tuple(sorted(cand))
-                        if new not in seen:
-                            seen.add(new)
-                            composition_list.append(list(new))
+        for comp in list(composition_list):
+            if len(comp) < 2:
+                continue
+            full_set = sorted(set(comp) | {oxygen})
+            for size in range(1, len(full_set) + 1):
+                for combo in _comb(full_set, size):
+                    new = tuple(combo)
+                    if new not in seen:
+                        seen.add(new)
+                        composition_list.append(list(new))
 
         # Build composition table.
         rows: list[dict] = []

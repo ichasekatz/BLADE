@@ -711,6 +711,7 @@ def _stability_worker(
         )
         + f"|thr={thresholds.parent_threshold:g},{thresholds.strict_dg_tol:g},{thresholds.min_metal_frac:g},{thresholds.lp_tol:g}"
         + (f"|2subl={sublattice_mults},{composition_step_2subl},excess={use_tdb_excess}")
+        + f"|cfp={_competitor_files_fp(system_dir, competitors_subdir)}"
     )
 
     if skip_existing and out_path.exists():
@@ -845,6 +846,28 @@ def write_pareto_database(frame: pd.DataFrame, db_dir: Path) -> tuple[Path, Path
     summary_path = db_dir / "stability_summary.parquet"
     summary.reset_index().to_parquet(summary_path, index=False)
     return raw_path, summary_path
+
+
+def _competitor_files_fp(system_dir: Path, competitors_subdir: tuple[str, ...] | None) -> str:
+    """Fingerprint of a system's competitor files (name:size:mtime_ns).
+
+    Included in settings_sig so that adding or replacing competitor xlsx files
+    invalidates the cached parquet even when all other settings are identical.
+    Returns an empty string when competitors_subdir is None or the directory
+    does not exist.
+    """
+    if not competitors_subdir:
+        return ""
+    parts = []
+    for sub in competitors_subdir:
+        comp_dir = system_dir / sub
+        if not comp_dir.is_dir():
+            continue
+        for f in sorted(comp_dir.rglob("*")):
+            if f.is_file():
+                st = f.stat()
+                parts.append(f"{f.name}:{st.st_size}:{st.st_mtime_ns}")
+    return "|".join(parts)
 
 
 def _settings_signature(

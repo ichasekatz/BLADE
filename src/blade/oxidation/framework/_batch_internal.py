@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import multiprocessing
 import os
 import traceback
 from dataclasses import replace
@@ -36,6 +37,19 @@ def _competitor_fingerprint(system_dir: Path, fixed_phases_subdir: str) -> str:
             st = f.stat()
             parts.append(f"{f.name}:{st.st_size}:{st.st_mtime_ns}")
     return "|".join(parts)
+
+
+def _oxidation_worker_init() -> None:
+    """Add blade src tree to sys.path in each spawned worker process.
+
+    Needed on Linux spawn (workers start fresh, don't inherit .pth paths).
+    """
+    import sys as _sys
+    from pathlib import Path as _Path
+
+    _src = _Path(__file__).parent.parent.parent.parent
+    if _src.is_dir() and str(_src) not in _sys.path:
+        _sys.path.insert(0, str(_src))
 
 
 def _run_system_worker(args: tuple) -> tuple[str, str | None]:
@@ -259,7 +273,7 @@ class BatchRunner:
             fp_file = table_dir / f"{tag}.competitors.fp"
             current_fp = _competitor_fingerprint(system_dir, cfg.fixed_phases_subdir)
             stored_fp = fp_file.read_text().strip() if fp_file.exists() else None
-            if stored_fp is not None and stored_fp != current_fp:
+            if stored_fp != current_fp:
                 print(
                     f"[{name}]  competitor files changed since last run — "
                     f"forcing recalculation (delete {fp_file.name} to suppress)"
@@ -280,13 +294,21 @@ class BatchRunner:
             work = [(sd, nm, mt, sc) for sd, nm, mt, _m1, _m2, _m3, sc, _fp, _cfp in pending]
             meta = {nm: (mt, _m1, _m2, _m3, fp, cfp) for _sd, nm, mt, _m1, _m2, _m3, _sc, fp, cfp in pending}
             print(f"\nDispatching {len(work)} systems across {self.n_workers} workers …")
-            # Pin BLAS/OpenMP to 1 thread per worker so n_workers processes don't each
-            # spawn ~40 threads and oversubscribe the CPU (same pattern as blade_stability.py).
+            # Use spawn context so workers start fresh (don't inherit the parent's
+            # numpy/OpenBLAS thread pool). On fork the parent's already-loaded OpenBLAS
+            # ignores OMP_NUM_THREADS changes — spawn is the only reliable fix.
+            # Env vars set here are inherited by freshly spawned children before any
+            # library loads, so they cap BLAS threads to 1 per worker.
             _thread_vars = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
             _saved_env = {v: os.environ.get(v) for v in _thread_vars}
             os.environ.update(dict.fromkeys(_thread_vars, "1"))
+            _ctx = multiprocessing.get_context("spawn")
             try:
-                with ProcessPoolExecutor(max_workers=self.n_workers) as pool:
+                with ProcessPoolExecutor(
+                    max_workers=self.n_workers,
+                    mp_context=_ctx,
+                    initializer=_oxidation_worker_init,
+                ) as pool:
                     futures = {pool.submit(_run_system_worker, item): item[1] for item in work}
                     for fut in as_completed(futures):
                         nm = futures[fut]
