@@ -21,6 +21,23 @@ if TYPE_CHECKING:
     from .config import Config
 
 
+def _competitor_fingerprint(system_dir: Path, fixed_phases_subdir: str) -> str:
+    """Fast fingerprint of a system's competitor files (name:size:mtime_ns).
+
+    Returns an empty string when the competitor directory does not exist.
+    Used to detect competitor-set changes that would invalidate cached analysis.
+    """
+    comp_dir = system_dir / fixed_phases_subdir
+    if not comp_dir.is_dir():
+        return ""
+    parts = []
+    for f in sorted(comp_dir.rglob("*")):
+        if f.is_file():
+            st = f.stat()
+            parts.append(f"{f.name}:{st.st_size}:{st.st_mtime_ns}")
+    return "|".join(parts)
+
+
 def _run_system_worker(args: tuple) -> tuple[str, str | None]:
     """Top-level worker for ProcessPoolExecutor — runs one system in a subprocess.
 
@@ -237,19 +254,31 @@ class BatchRunner:
             if cfg.skip_if_tables_exist and cfg_tmp.tables_ready():
                 print(f"[{name}]  tables cached → analysis only")
 
+            # Competitor-set cache invalidation (issue 22): if the competitor files
+            # changed since the last analysis, force recalculation for this system.
+            fp_file = table_dir / f"{tag}.competitors.fp"
+            current_fp = _competitor_fingerprint(system_dir, cfg.fixed_phases_subdir)
+            stored_fp = fp_file.read_text().strip() if fp_file.exists() else None
+            if stored_fp is not None and stored_fp != current_fp:
+                print(
+                    f"[{name}]  competitor files changed since last run — "
+                    f"forcing recalculation (delete {fp_file.name} to suppress)"
+                )
+                system_cfg = replace(system_cfg, skip_if_analysis_exists=False)
+
             metals_str = "/".join(metals)
             print(f"\n{'=' * 60}")
             print(f"  {name}  ({i + 1}/{len(all_systems)})  [{metals_str}]")
             print(f"{'=' * 60}")
 
-            pending.append((system_dir, name, metals, m1, m2, m3, system_cfg))
+            pending.append((system_dir, name, metals, m1, m2, m3, system_cfg, fp_file, current_fp))
 
         # Run per-system analysis — parallel when n_workers > 1, sequential otherwise.
         if self.n_workers > 1:
             from concurrent.futures import ProcessPoolExecutor, as_completed
 
-            work = [(sd, nm, mt, sc) for sd, nm, mt, _m1, _m2, _m3, sc in pending]
-            meta = {nm: (sd, mt, _m1, _m2, _m3) for sd, nm, mt, _m1, _m2, _m3, _sc in pending}
+            work = [(sd, nm, mt, sc) for sd, nm, mt, _m1, _m2, _m3, sc, _fp, _cfp in pending]
+            meta = {nm: (mt, _m1, _m2, _m3, fp, cfp) for _sd, nm, mt, _m1, _m2, _m3, _sc, fp, cfp in pending}
             print(f"\nDispatching {len(work)} systems across {self.n_workers} workers …")
             # Pin BLAS/OpenMP to 1 thread per worker so n_workers processes don't each
             # spawn ~40 threads and oversubscribe the CPU (same pattern as blade_stability.py).
@@ -261,12 +290,13 @@ class BatchRunner:
                     futures = {pool.submit(_run_system_worker, item): item[1] for item in work}
                     for fut in as_completed(futures):
                         nm = futures[fut]
-                        _sd, mt, _m1, _m2, _m3 = meta[nm]
+                        mt, _m1, _m2, _m3, fp, cfp = meta[nm]
                         err = fut.result()[1]
                         if err:
                             print(f"\n  ERROR in {nm}: {err}")
                             failed.append((nm, err.splitlines()[0]))
                         else:
+                            fp.write_text(cfp)
                             self._compile_slice_video_grid(mt)
                             done.append((nm, _m1, _m2, _m3))
             finally:
@@ -276,7 +306,7 @@ class BatchRunner:
                     else:
                         os.environ[v] = val
         else:
-            for system_dir, name, metals, m1, m2, m3, system_cfg in pending:
+            for system_dir, name, metals, m1, m2, m3, system_cfg, fp_file, current_fp in pending:
                 try:
                     analyzer = SystemAnalyzer(system_dir, config=system_cfg)
                     ok = analyzer.prepare(metals)
@@ -284,6 +314,7 @@ class BatchRunner:
                         failed.append((name, "prepare failed"))
                         continue
                     analyzer.run()
+                    fp_file.write_text(current_fp)
                     self._compile_slice_video_grid(metals)
                     done.append((name, m1, m2, m3))
                 except Exception as e:
