@@ -238,6 +238,31 @@ class OxideCompositions:
                 if pair not in composition_list:
                     composition_list.append(pair)
 
+        # Secondary-only sub-chemsys: unary, pairs, triples up to secondary_max.
+        # base_compositions always contain ≥1 primary element, so pure-secondary
+        # systems (Al2O3, SiC, Al4C3, Al-Al', ...) are never generated above.
+        # Every sub-chemsys of a target system must be present for a correct hull.
+        if self.secondary_elements:
+            from itertools import combinations as _comb
+
+            sec_sorted = sorted(self.secondary_elements)
+            max_sec = min(len(sec_sorted), max(1, self.secondary_max))
+            for size in range(1, max_sec + 1):
+                for combo in _comb(sec_sorted, size):
+                    base_set = set(combo)
+                    candidates = [base_set]
+                    if self.include_fixed and fixed:
+                        candidates.append(base_set | set(fixed))
+                    if self.include_added_oxygen:
+                        candidates.append(base_set | {oxygen})
+                    if self.include_fixed_oxygen and fixed:
+                        candidates.append(base_set | set(fixed) | {oxygen})
+                    for cand in candidates:
+                        new = tuple(sorted(cand))
+                        if new not in seen:
+                            seen.add(new)
+                            composition_list.append(list(new))
+
         # Build composition table.
         rows: list[dict] = []
         max_len = max(len(comp) for comp in composition_list)

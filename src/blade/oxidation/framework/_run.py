@@ -565,6 +565,13 @@ def run_oxidation_scan(cfg: SystemConfig, pd_data: dict) -> None:
                 _plot_scan(sum_df, long_df, cfg, oxygen_label)
             return
         if not ALLOW_CALCULATIONS:
+            # long CSV exists but has no data rows — scan was infeasible at every point.
+            # This is not a missing-cache error; warn and skip rather than raising.
+            if long_csv.exists() and long_csv.stat().st_size == 0:
+                print(
+                    f"  WARNING: oxidation scan infeasible at all points (empty phase cache) — check competitor phases for {tag}"
+                )
+                return
             raise RuntimeError(f"plot-only mode requires the oxidation-scan phase cache: {long_csv}")
 
     if not ALLOW_CALCULATIONS:

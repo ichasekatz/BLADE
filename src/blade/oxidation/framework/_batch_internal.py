@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import traceback
 from dataclasses import replace
 from pathlib import Path
@@ -250,18 +251,30 @@ class BatchRunner:
             work = [(sd, nm, mt, sc) for sd, nm, mt, _m1, _m2, _m3, sc in pending]
             meta = {nm: (sd, mt, _m1, _m2, _m3) for sd, nm, mt, _m1, _m2, _m3, _sc in pending}
             print(f"\nDispatching {len(work)} systems across {self.n_workers} workers …")
-            with ProcessPoolExecutor(max_workers=self.n_workers) as pool:
-                futures = {pool.submit(_run_system_worker, item): item[1] for item in work}
-                for fut in as_completed(futures):
-                    nm = futures[fut]
-                    _sd, mt, _m1, _m2, _m3 = meta[nm]
-                    err = fut.result()[1]
-                    if err:
-                        print(f"\n  ERROR in {nm}: {err}")
-                        failed.append((nm, err.splitlines()[0]))
+            # Pin BLAS/OpenMP to 1 thread per worker so n_workers processes don't each
+            # spawn ~40 threads and oversubscribe the CPU (same pattern as blade_stability.py).
+            _thread_vars = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+            _saved_env = {v: os.environ.get(v) for v in _thread_vars}
+            os.environ.update(dict.fromkeys(_thread_vars, "1"))
+            try:
+                with ProcessPoolExecutor(max_workers=self.n_workers) as pool:
+                    futures = {pool.submit(_run_system_worker, item): item[1] for item in work}
+                    for fut in as_completed(futures):
+                        nm = futures[fut]
+                        _sd, mt, _m1, _m2, _m3 = meta[nm]
+                        err = fut.result()[1]
+                        if err:
+                            print(f"\n  ERROR in {nm}: {err}")
+                            failed.append((nm, err.splitlines()[0]))
+                        else:
+                            self._compile_slice_video_grid(mt)
+                            done.append((nm, _m1, _m2, _m3))
+            finally:
+                for v, val in _saved_env.items():
+                    if val is None:
+                        os.environ.pop(v, None)
                     else:
-                        self._compile_slice_video_grid(mt)
-                        done.append((nm, _m1, _m2, _m3))
+                        os.environ[v] = val
         else:
             for system_dir, name, metals, m1, m2, m3, system_cfg in pending:
                 try:
